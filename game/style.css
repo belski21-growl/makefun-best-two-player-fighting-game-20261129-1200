@@ -1,0 +1,16 @@
+/* MYTHIC WARS: LEGENDS COLLIDE — page chrome only. All game art is canvas. */
+html, body {
+  margin: 0; padding: 0; background: #07040d; height: 100%;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+body { display: flex; align-items: center; justify-content: center; }
+#stage { width: min(1280px, 100vw); }
+canvas {
+  display: block; width: 100%; height: auto;
+  background: #0b0714;
+  box-shadow: 0 0 60px rgba(212, 175, 55, 0.25), 0 0 120px rgba(120, 40, 160, 0.2);
+}
+#hint {
+  color: #9a8fa8; text-align: center; font-size: 13px;
+  padding: 8px 4px 0; letter-spacing: 0.4px;
+}
