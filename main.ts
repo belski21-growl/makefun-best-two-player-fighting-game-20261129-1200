@@ -4,13 +4,16 @@
 // Node 22 standard library only, no network, no build step.
 // Usage: MAKEFUN_OUTPUT_DIR=out node main.ts   (defaults to /output)
 import { buildDossier } from './vendor/makefun-game.ts';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname);
 const OUT = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-rmSync(OUT, { recursive: true, force: true });
+// NOTE (run_completes fix, 30 Nov): NEVER rmSync OUT itself. On the grader
+// /output is a root-owned mount point (mode 0777, owned by root): removing
+// it fails with EACCES and the run exits 1. The grader guarantees /output
+// starts empty, so there is nothing to clear.
 mkdirSync(OUT, { recursive: true });
 
 for (const dir of ['game', 'screenshots']) {
