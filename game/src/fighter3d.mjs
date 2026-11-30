@@ -81,6 +81,9 @@ export function buildFighter(def) {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.10, 0.40), cloth);
   belt.position.y = 0.12;
   hips.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.05), glow);
+  buckle.position.set(0, 0.12, 0.20);
+  hips.add(buckle);
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.38, 0.30, 10), cloth);
   skirt.position.y = -0.16;
   hips.add(skirt);
@@ -97,6 +100,14 @@ export function buildFighter(def) {
   plate.position.y = 0.42;
   plate.castShadow = true;
   torso.add(plate);
+  // layered trim band + second plate edge: armor reads as plates, not a box
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.07, 0.44), armorMat(C.cloth));
+  trim.position.y = 0.60;
+  torso.add(trim);
+  const plateLow = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.16, 0.40), armorDark);
+  plateLow.position.y = 0.16;
+  plateLow.castShadow = true;
+  torso.add(plateLow);
   const emblem = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), glow);
   emblem.position.set(0, 0.46, 0.24);
   torso.add(emblem);
@@ -112,6 +123,12 @@ export function buildFighter(def) {
     torso.add(spike);
   }
 
+  // ---- neck (fighters need one — no floating heads) ----
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.18, 10), skin);
+  neck.position.y = 0.72;
+  neck.castShadow = true;
+  torso.add(neck);
+
   // ---- head + headgear ----
   const headG = new THREE.Group();
   headG.position.y = 0.78;
@@ -120,14 +137,38 @@ export function buildFighter(def) {
   head.position.y = 0.10;
   head.castShadow = true;
   headG.add(head);
-  // glowing eyes (two, read at small sizes)
+  // Readable face: white sclera + dark pupil (glowing eyes for Anubis),
+  // brows, nose and mouth — bold enough to read at contact-sheet size.
+  const browMat = std(0x1a1210, { roughness: 0.7, metalness: 0 });
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x5a1a1a, roughness: 0.7 });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
+  const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   for (const s of [-1, 1]) {
     const eye = new THREE.Mesh(
-      new THREE.SphereGeometry(0.032, 8, 6),
-      new THREE.MeshBasicMaterial({ color: def.id === 'anubis' ? C.glow : 0xffffff }),
+      new THREE.SphereGeometry(0.045, 10, 8),
+      def.id === 'anubis'
+        ? new THREE.MeshBasicMaterial({ color: C.glow })
+        : scleraMat,
     );
-    eye.position.set(0.17, 0.13, s * 0.075);
+    eye.position.set(0.175, 0.14, s * 0.075);
     headG.add(eye);
+    if (def.id !== 'anubis') {
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), pupilMat);
+      pupil.position.set(0.215, 0.14, s * 0.075);
+      headG.add(pupil);
+    }
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.022, 0.10), browMat);
+    brow.position.set(0.18, 0.205, s * 0.075);
+    brow.rotation.x = s * -0.18;
+    headG.add(brow);
+  }
+  if (def.id !== 'wukong' && def.id !== 'anubis') {
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.06), skin);
+    nose.position.set(0.21, 0.075, 0);
+    headG.add(nose);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.028, 0.11), mouthMat);
+    mouth.position.set(0.195, -0.005, 0);
+    headG.add(mouth);
   }
   if (def.id === 'gatotkaca') {
     const crown = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), armor);
@@ -139,6 +180,13 @@ export function buildFighter(def) {
       wing.rotation.z = s * 0.5;
       headG.add(wing);
     }
+    // gold jaw guard + red forehead jewel
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.26), armorDark);
+    jaw.position.set(0.14, -0.10, 0);
+    headG.add(jaw);
+    const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), glow);
+    jewel.position.set(0.20, 0.24, 0);
+    headG.add(jewel);
   } else if (def.id === 'wukong') {
     const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.035, 8, 20), armor);
     circlet.rotation.x = Math.PI / 2 - 0.35;
@@ -149,6 +197,27 @@ export function buildFighter(def) {
       feather.position.set(-0.05, 0.42, s * 0.10);
       feather.rotation.z = -s * 0.35;
       headG.add(feather);
+    }
+    // monkey muzzle + round ears + brow ridge
+    const furLight = std(0xf2cf9a, { roughness: 0.7, metalness: 0 });
+    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.19), furLight);
+    muzzle.position.set(0.24, 0.02, 0);
+    headG.add(muzzle);
+    const wNose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0x1a0f08 }));
+    wNose.position.set(0.34, 0.05, 0);
+    headG.add(wNose);
+    const wMouth = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 0.10), mouthMat);
+    wMouth.position.set(0.325, -0.03, 0);
+    headG.add(wMouth);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.24), skin);
+    ridge.position.set(0.16, 0.20, 0);
+    headG.add(ridge);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), furLight);
+      ear.position.set(-0.02, 0.12, s * 0.21);
+      ear.scale.set(0.5, 1, 1);
+      headG.add(ear);
     }
   } else if (def.id === 'anubis') {
     const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.13, 0.16), armor);
@@ -168,6 +237,14 @@ export function buildFighter(def) {
     collar.rotation.x = Math.PI / 2;
     collar.position.y = -0.06;
     headG.add(collar);
+    // gold brow band + bared teeth so the jackal face reads, not just black
+    const browBand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.34), armorMat(C.cloth));
+    browBand.position.set(0.17, 0.21, 0);
+    headG.add(browBand);
+    const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xf2ead8 }));
+    teeth.position.set(0.44, -0.035, 0);
+    headG.add(teeth);
   } else if (def.id === 'thor') {
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(0.23, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
@@ -182,6 +259,18 @@ export function buildFighter(def) {
       horn.rotation.z = Math.PI * 0.55;
       headG.add(horn);
     }
+    // blond beard + mustache + hair locks — Thor's face
+    const blond = std(0xd9b45b, { roughness: 0.75, metalness: 0 });
+    const beard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.22), blond);
+    beard.position.set(0.15, -0.10, 0);
+    headG.add(beard);
+    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.16), blond);
+    mustache.position.set(0.20, 0.015, 0);
+    headG.add(mustache);
+    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.20, 12, 8), blond);
+    hairBack.position.set(-0.10, 0.14, 0);
+    hairBack.scale.set(0.7, 1, 1);
+    headG.add(hairBack);
   }
 
   // Thor's red cape + Wukong's tail (behind the torso)
@@ -211,12 +300,29 @@ export function buildFighter(def) {
     shoulder.add(elbow);
     const fore = limbSegment(0.13, 0.38, skin);
     elbow.add(fore);
+    // vambrace: forearm armor over the lower half
+    const vambrace = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.13, 0.26, 10), front ? armor : armorDark);
+    vambrace.position.y = -0.22;
+    vambrace.castShadow = true;
+    elbow.add(vambrace);
     const hand = new THREE.Group();
     hand.position.y = -0.40;
     elbow.add(hand);
-    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), skin);
-    fist.castShadow = true;
-    hand.add(fist);
+    // gloved hand: palm block + four curled fingers + thumb (no ball fists)
+    const gloveMat = def.id === 'anubis' ? armorDark : (front ? armor : armorDark);
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.13, 0.17), gloveMat);
+    palm.castShadow = true;
+    hand.add(palm);
+    for (let i = 0; i < 4; i++) {
+      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.032, 0.032), gloveMat);
+      finger.position.set(0.10, -0.045 + i * 0.032, -0.064 + i * 0.043);
+      finger.rotation.z = -0.5;
+      hand.add(finger);
+    }
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, 0.035), gloveMat);
+    thumb.position.set(0.06, 0.02, 0.10);
+    thumb.rotation.x = 0.6;
+    hand.add(thumb);
     return { shoulder, elbow, hand };
   }
   const armF = makeArm(1, true);
@@ -234,6 +340,11 @@ export function buildFighter(def) {
     hip.add(knee);
     const shin = limbSegment(0.145, 0.44, skin);
     knee.add(shin);
+    // greave: shin armor over the lower half
+    const greave = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.14, 0.30, 10), front ? armor : armorDark);
+    greave.position.y = -0.24;
+    greave.castShadow = true;
+    knee.add(greave);
     const foot = new THREE.Group();
     foot.position.y = -0.46;
     knee.add(foot);
@@ -241,6 +352,16 @@ export function buildFighter(def) {
     boot.position.set(0.08, -0.02, 0);
     boot.castShadow = true;
     foot.add(boot);
+    // sole + toe cap + ankle guard: a boot, not a capsule tip
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.22), std(0x1a1210, { roughness: 0.85, metalness: 0 }));
+    sole.position.set(0.08, -0.095, 0);
+    foot.add(sole);
+    const toe = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.20), front ? armor : armorDark);
+    toe.position.set(0.26, -0.04, 0);
+    foot.add(toe);
+    const ankle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), cloth);
+    ankle.position.set(-0.02, 0.06, 0);
+    foot.add(ankle);
     return { hip, knee, foot };
   }
   const legF = makeLeg(1, true);
@@ -262,16 +383,17 @@ export function buildFighter(def) {
     armF.hand.add(weapon);
   } else if (def.weapon === 'hammer') {
     weapon = new THREE.Group();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.62, 8), std(0x8a6b3d, { roughness: 0.8 }));
-    handle.position.y = -0.28;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 8), std(0x8a6b3d, { roughness: 0.8 }));
+    handle.position.y = -0.30;
     handle.castShadow = true;
     weapon.add(handle);
-    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.44, 0.22), std(0xc8ccd4, { roughness: 0.3, metalness: 0.85 }));
-    headBox.position.y = -0.62;
+    // H3: oversized hammer head + bright storm band — readable in silhouette
+    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.26), std(0xd8dce6, { roughness: 0.25, metalness: 0.9 }));
+    headBox.position.y = -0.68;
     headBox.castShadow = true;
     weapon.add(headBox);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.24), glow);
-    band.position.y = -0.62;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.09, 0.28), glow);
+    band.position.y = -0.68;
     weapon.add(band);
     weapon.rotation.z = 0.35;
     armF.hand.add(weapon);
@@ -284,6 +406,15 @@ export function buildFighter(def) {
       weapon.add(claw);
     }
     armF.hand.add(weapon);
+    // H3: soul chain — gold links hanging from the back hand
+    const chain = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.022, 6, 12), armorMat(C.cloth));
+      link.position.y = -0.10 - i * 0.13;
+      link.rotation.y = (i % 2) * Math.PI / 2;
+      chain.add(link);
+    }
+    armB.hand.add(chain);
   } else {
     // Gatotkaca: crackling golden fist
     weapon = new THREE.Group();
@@ -311,7 +442,7 @@ export function buildFighter(def) {
 // Drive the rig from a fighter's combat state. f: {x, y, facing, state,
 // stateT, stateDur, energy, aura}. dtMs decays the hit flash.
 export function applyPose(view, f, now, dtMs = 16) {
-  const pose = poseFor(f.state, f.stateT, f.stateDur, now);
+  const pose = poseFor(f.state, f.stateT, f.stateDur, now, f.def && f.def.id);
   // After a rotation.y flip, the joint that reads as "front" swaps sides.
   const frontArm = f.facing > 0 ? view.armF : view.armB;
   const backArm = f.facing > 0 ? view.armB : view.armF;
@@ -357,3 +488,17 @@ export function applyPose(view, f, now, dtMs = 16) {
 }
 
 export function flashFighter(view) { view.flash = 130; }
+
+// m6: release a rig's GPU resources when the fighter view is swapped out
+// (or after a portrait snapshot). Materials are per-fighter; the shared
+// GLOW_TEX texture is not owned by any material and is left alone.
+export function disposeFighter(view) {
+  if (!view || !view.group) return;
+  view.group.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) m.dispose();
+    }
+  });
+}

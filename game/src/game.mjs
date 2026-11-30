@@ -26,7 +26,7 @@ function makeFighter(def, x, facing) {
     state: 'idle', stateT: 0, stateDur: 0,
     attack: null, attackHit: false, attackKind: null, projSpawned: false,
     hitstun: 0, blockstun: 0, onGround: true,
-    dashCd: 0, dashTime: 0, invuln: 0,
+    dashCd: 0, dashTime: 0, invuln: 0, buffered: null,
     combo: 0, comboTimer: 0, maxCombo: 0, totalDamage: 0,
     aura: false, energyGlow: false, ultAnim: 0, debugFreeze: false,
   };
@@ -43,7 +43,7 @@ export class Game {
       p1: null, p2: null, ai: null,
       round: 1, timer: ROUND_TIME, timerAcc: 0,
       announce: null, announceT: 0, announceDur: 0,
-      hitstop: 0, slowmo: 0, ultSeq: null,
+      hitstop: 0, slowmo: 0, ultSeqs: [null, null], roundOver: false,
       projectiles: [], warnings: [],
       combo: { count: 0, side: 1, timer: 0 }, comboBreak: 0,
       selectP1: 0, selectP2: 1, selectStep: 0,
@@ -86,8 +86,19 @@ export class Game {
     G.p1.hitstun = G.p2.hitstun = 0;
     G.p1.debugFreeze = G.p2.debugFreeze = false;
     G.p1.facing = 1; G.p2.facing = -1;
+    // m3: full combat/visual cleanup — no stale attack, dash, combo or
+    // projectile state may leak from the previous round.
+    for (const f of [G.p1, G.p2]) {
+      f.attack = null; f.attackKind = null; f.attackHit = false; f.projSpawned = false;
+      f.blockstun = 0; f.dashTime = 0; f.dashCd = 0; f.invuln = 0; f.buffered = null;
+      f.combo = 0; f.comboTimer = 0; f.aura = false; f.energyGlow = false; f.ultAnim = 0;
+    }
+    for (const pr of G.projectiles) this.fx.releaseProjectile(pr.slot);
+    G.projectiles = []; G.warnings = []; G.ultSeqs = [null, null];
+    G.combo = { count: 0, side: 1, timer: 0 }; G.comboBreak = 0;
+    G.roundOver = false;
+    this.fx.clear();
     G.timer = ROUND_TIME; G.timerAcc = 0;
-    G.projectiles = []; G.warnings = []; G.ultSeq = null;
     G.screen = 'intro';
     this.announce(G.round === 3 ? 'FINAL ROUND' : 'ROUND ' + G.round, 'THE ETERNAL ARENA', 1200);
     SFX.countdown();
@@ -96,6 +107,20 @@ export class Game {
 
   endRound(winner) {
     const G = this.G;
+    // M3: atomic single resolution — a second endRound (same update, later
+    // projectile, timeout) is rejected outright.
+    if (G.roundOver || G.screen === 'roundEnd' || G.screen === 'results') return;
+    G.roundOver = true;
+    // Cancel any in-flight ultimates and clear attacks: nothing may hit
+    // after the round is decided.
+    G.ultSeqs = [null, null];
+    for (const pr of G.projectiles) this.fx.releaseProjectile(pr.slot);
+    G.projectiles = []; G.warnings = [];
+    this.fx.hideWarning();
+    for (const f of [G.p1, G.p2]) {
+      f.attack = null; f.attackKind = null; f.attackHit = false; f.projSpawned = false;
+      f.buffered = null; f.hitstun = 0; f.blockstun = 0; f.dashTime = 0;
+    }
     G.roundWinner = winner;
     winner.roundsWon++;
     const loser = winner === G.p1 ? G.p2 : G.p1;
@@ -116,6 +141,13 @@ export class Game {
     const G = this.G;
     G.screen = 'results';
     G.resultSel = 0;
+    // H5: stage the victory — winner left, loser right (KO pose), both
+    // flanking the stats card instead of hiding behind it.
+    if (G.matchWinner && G.matchLoser) {
+      G.matchWinner.x = 400; G.matchLoser.x = 880;
+      G.matchWinner.y = G.matchLoser.y = 600;
+      G.matchWinner.facing = 1; G.matchLoser.facing = -1;
+    }
     if (G.matchWinner === G.p1) SFX.victory(); else SFX.defeat();
     this.ui.fillResults(G);
   }
@@ -156,20 +188,33 @@ export class Game {
   beginUltimate(f) {
     const G = this.G;
     const foe = f === G.p1 ? G.p2 : G.p1;
-    G.ultSeq = { caster: f, target: foe, t: 0, dur: 1500, hitDone: false };
+    const slot = f === G.p1 ? 0 : 1;
+    // B1: capture the attack data NOW. resolveUltimateHit() must never read
+    // f.attack at resolve time — it may be null (interrupted) or a
+    // different attack by then. M4: one sequence slot per player, so two
+    // simultaneous ultimates never overwrite each other.
+    const a = f.attack || attackDefs(f.def).ultimate;
+    G.ultSeqs[slot] = {
+      caster: f, target: foe, t: 0, dur: 1500, hitDone: false, fxT: 0,
+      atk: { dmg: a.dmg, kb: a.kb, hs: a.hs, hstun: a.hstun },
+      id: f.def.id, color: f.def.colors.energy,
+    };
     G.slowmo = 1000;
     SFX.ultimate();
-    this.announce(f.def.ultimate, f.def.name + ' UNLEASHES THE ULTIMATE', 1500, f.def.colors.energy);
+    this.announce(f.def.ultimate, f.def.name + ' UNLEASHES THE ULTIMATE', 1800, f.def.colors.energy);
   }
 
-  resolveUltimateHit() {
+  resolveUltimateHit(u) {
     const G = this.G;
-    const u = G.ultSeq;
-    if (!u || u.hitDone) return;
+    // B1: resolve ONLY from the captured snapshot. If the caster was
+    // interrupted the sequence is already cancelled (see applyHit) and
+    // this never runs; every reference is validated before use.
+    if (!u || u.hitDone || !u.caster || !u.target) return;
+    if (G.roundOver || G.screen !== 'fight') return;
     u.hitDone = true;
     const f = u.caster, foe = u.target;
     const dist = Math.abs(foe.x - f.x);
-    const id = f.def.id;
+    const id = u.id;
     const fx = this.fx;
     if (id === 'gatotkaca') {
       fx.skyStrike(wx(foe.x), wy(foe.y - 120));
@@ -187,10 +232,21 @@ export class Game {
       fx.skyStrike(wx(foe.x + 80), wy(foe.y - 100), 0x7cc4ff);
       fx.ring(wx(foe.x), 0.06, 0, '#7cc4ff', 3.0, 900);
     }
-    if (dist < 620) this.applyHit(f, foe, u.caster.attack, true);
+    // Concentrated impact flash at the point of contact.
+    fx.impactFlash(wx(foe.x), wy(foe.y - 110), u.color);
+    fx.speedLinesAt(wx(foe.x), wy(foe.y - 110), u.color);
+    if (dist < 620) this.applyHit(f, foe, u.atk, true);
     else this.ui.floatText(foe.x, foe.y - 220, 'DODGED!', '#9fd8ff');
     fx.addShake(16);
     SFX.explosion();
+  }
+
+  // Cancel a fighter's ultimate sequence (interrupted mid-cast). The
+  // captured snapshot dies with it, so no stale resolve can fire later.
+  cancelUltimate(f) {
+    const G = this.G;
+    const slot = f === G.p1 ? 0 : 1;
+    if (G.ultSeqs[slot] && G.ultSeqs[slot].caster === f) G.ultSeqs[slot] = null;
   }
 
   spawnSpecialProjectile(f) {
@@ -214,6 +270,17 @@ export class Game {
 
   applyHit(att, vic, a, isUlt) {
     const G = this.G;
+    // M3: once the round is decided, no further damage may land.
+    if (G.roundOver || G.screen !== 'fight') return;
+    // B1: defensive validation — never dereference a destroyed attack.
+    if (!att || !vic || !a || typeof a.dmg !== 'number') return;
+    // M2: a victim entering hitstun drops their own attack outright, so a
+    // leftover attack can never land as a ghost hit later. If the victim
+    // was mid-ultimate, the ultimate is cancelled with it (B1: an
+    // interrupted attack cannot continue applying damage).
+    if (vic.attackKind === 'ultimate') this.cancelUltimate(vic);
+    vic.attack = null; vic.attackKind = null; vic.attackHit = false; vic.projSpawned = false;
+    vic.buffered = null;
     const blocked = vic.state === 'block' && vic.facing === -att.facing && vic.onGround && !isUlt;
     const dmg = blocked ? Math.max(2, Math.round(a.dmg * 0.08)) : a.dmg;
     vic.hp = Math.max(0, vic.hp - dmg);
@@ -223,20 +290,20 @@ export class Game {
     const hx = vic.x - att.facing * 40, hy = vic.y - 120;
     if (blocked) {
       vic.blockstun = 260;
-      this.fx.hitSpark(wx(hx), wy(hy), 0, '#9fd8ff', false);
+      this.fx.hitSpark(wx(hx), wy(hy), 0, '#9fd8ff', false, att.facing);
       SFX.block();
       vic.vx = att.facing * 2;
-      this.registerCombo(att, false);
+      this.registerCombo(att, false, vic);
     } else {
       vic.hitstun = a.hstun;
       vic.state = 'hit'; vic.stateT = 0; vic.stateDur = a.hstun;
       vic.vx = att.facing * a.kb; vic.vy = -a.kb * 0.35;
       this.hooks.flash(vic === G.p1 ? 1 : 2);
-      this.fx.hitSpark(wx(hx), wy(hy), 0, att.def.colors.energy, a.dmg >= 90 || isUlt);
+      this.fx.hitSpark(wx(hx), wy(hy), 0, att.def.colors.energy, a.dmg >= 90 || isUlt, att.facing);
       this.fx.dust(wx(vic.x), 0, 8);
       if (a.dmg >= 90) SFX.heavy(); else SFX.light();
       G.hitstop = a.hs;
-      this.registerCombo(att, true);
+      this.registerCombo(att, true, vic);
       this.ui.floatText(hx, hy - 30, String(dmg), '#ffffff');
       if (att.attackKind === 'special' && att.def.id === 'anubis') {
         vic.x += att.facing * -70; // soul chain drags the foe closer
@@ -245,7 +312,7 @@ export class Game {
     if (vic.hp <= 0) this.endRound(att);
   }
 
-  registerCombo(att, landed) {
+  registerCombo(att, landed, vic) {
     const G = this.G;
     const side = att === G.p1 ? 1 : 2;
     if (!landed) {
@@ -253,7 +320,13 @@ export class Game {
       if (G.combo.side === side) G.combo.count = 0;
       return;
     }
-    if (G.combo.side === side && G.combo.timer > 0) G.combo.count++;
+    // M6: a combo only continues while the victim's hitstun is UNBROKEN.
+    // vic.hitstun here is the stun REMAINING from the previous hit (this
+    // hit has not set its own stun yet); if the victim already recovered,
+    // the hit starts a brand-new combo.
+    const continuing = G.combo.side === side && G.combo.count > 0
+      && G.combo.timer > 0 && vic && vic.hitstun > 0 && vic.state === 'hit';
+    if (continuing) G.combo.count++;
     else { G.combo.count = 1; G.combo.side = side; }
     G.combo.timer = 1400;
     att.combo = G.combo.count;
@@ -267,6 +340,12 @@ export class Game {
   checkMeleeHit(att, vic, dt) {
     if (!att.attack || att.attackHit) return;
     if (att.attackKind === 'ultimate') return; // ultimate damage comes only from resolveUltimateHit
+    // M1: a special deals damage through exactly ONE path — its projectile
+    // (or Thor's sky warning). It never also lands a melee hit.
+    if (att.attackKind === 'special') return;
+    // M2: a melee hit only counts while the attacker is actually in an
+    // attacking state — a stale attack object alone is never enough.
+    if (att.state !== 'light' && att.state !== 'heavy') return;
     const a = att.attack;
     const t = att.stateT;
     if (t < a.startup || t - dt > a.startup + a.active) return;
@@ -292,12 +371,23 @@ export class Game {
 
     if (f.hitstun > 0) {
       f.hitstun -= dt;
-      if (f.hitstun <= 0 && f.state === 'hit') { f.state = 'idle'; f.stateT = 0; }
+      if (f.hitstun <= 0 && f.state === 'hit') {
+        f.state = 'idle'; f.stateT = 0;
+        // M6: the victim fully recovered — any combo against them is over.
+        const G2 = this.G;
+        if (G2.combo.side === (f === G2.p1 ? 2 : 1) && G2.combo.count > 0) {
+          G2.combo.count = 0; G2.combo.timer = 0;
+        }
+      }
     }
     if (f.blockstun > 0) {
       f.blockstun -= dt;
       if (f.blockstun <= 0 && f.state === 'block') { f.state = 'idle'; f.stateT = 0; }
     }
+    // Knockback friction: without it a 22-kb ultimate slides the victim
+    // ~900 px across the arena during 700 ms of hitstun. Decay keeps the
+    // launch readable and the fighters in the same shot.
+    if (f.hitstun > 0) f.vx *= 0.85;
     const busy = f.state === 'light' || f.state === 'heavy' || f.state === 'special' || f.state === 'ultimate';
     const stunned = f.hitstun > 0 || f.blockstun > 0;
     if (f.state === 'ko' || f.state === 'win') { /* stays busy */ }
@@ -305,13 +395,37 @@ export class Game {
     if (!busy && !stunned && f.onGround) f.facing = foe.x >= f.x ? 1 : -1;
 
     const atkState = f.state === 'light' || f.state === 'heavy' || f.state === 'special' || f.state === 'ultimate';
+    // M6: input buffer — an attack pressed during recovery is queued and
+    // fires the moment the current attack ends, so light → heavy →
+    // special chains actually work instead of dropping the input.
+    if (atkState && !f.debugFreeze && !stunned) {
+      const inRecovery = f.attack && f.stateT >= f.attack.startup + f.attack.active;
+      if (inRecovery && !f.buffered) {
+        if (inp.light) f.buffered = 'light';
+        else if (inp.heavy) f.buffered = 'heavy';
+        else if (inp.special) f.buffered = 'special';
+        else if (inp.ultimate) f.buffered = 'ultimate';
+      }
+    }
+    // M6: attack-cancel — a buffered input fires at the START of recovery
+    // (not at attack end), so light → heavy → special chains land while
+    // the victim is still in hitstun. Without the cancel, attack totals
+    // (340/610 ms) exceed hitstuns and no true combo could ever exist.
+    if (atkState && !f.debugFreeze && !stunned && f.buffered && f.attack
+        && f.stateT >= f.attack.startup + f.attack.active && f.stateT < f.stateDur) {
+      const buffered = f.buffered;
+      f.state = 'idle'; f.stateT = 0; f.attack = null; f.attackKind = null; f.buffered = null;
+      this.startAttack(f, buffered);
+    }
     if (atkState && !f.debugFreeze && f.stateT >= f.stateDur) {
       const missed = f.attack && !f.attackHit && f.attackKind !== 'ultimate';
       if (missed && (f.attackKind === 'light' || f.attackKind === 'heavy')) {
         if (G.combo.side === (f === G.p1 ? 1 : 2) && G.combo.count >= 2) G.comboBreak = 900;
         if (G.combo.side === (f === G.p1 ? 1 : 2)) G.combo.count = 0;
       }
-      f.state = 'idle'; f.stateT = 0; f.attack = null; f.attackKind = null;
+      const buffered = f.buffered;
+      f.state = 'idle'; f.stateT = 0; f.attack = null; f.attackKind = null; f.buffered = null;
+      if (buffered && !stunned) this.startAttack(f, buffered);
     }
     if (f.state === 'special' && f.attack && !f.projSpawned && f.stateT >= f.attack.startup) {
       f.projSpawned = true;
@@ -342,14 +456,16 @@ export class Game {
       else if (inp.special) this.startAttack(f, 'special');
       else if (inp.ultimate) this.startAttack(f, 'ultimate');
 
-      if (f.onGround && f.state !== 'crouch' && f.state !== 'block') {
+      // m1: while dashing, the dash velocity owns vx — the ordinary
+      // movement block must not overwrite it with walk speed / zero.
+      if (f.dashTime <= 0 && f.onGround && f.state !== 'crouch' && f.state !== 'block') {
         let mv = 0;
         if (inp.left) mv -= 1;
         if (inp.right) mv += 1;
         f.vx = mv * speed;
         if (mv !== 0 && f.state === 'idle') { f.state = 'walk'; f.stateT = 0; }
         if (mv === 0 && f.state === 'walk') { f.state = 'idle'; f.stateT = 0; }
-      } else if (f.onGround && (f.state === 'crouch' || f.state === 'block')) {
+      } else if (f.dashTime <= 0 && f.onGround && (f.state === 'crouch' || f.state === 'block')) {
         f.vx = 0;
       }
     }
@@ -391,9 +507,10 @@ export class Game {
       }
       if (pr.x > r.x - pr.r && pr.x < r.x + r.w + pr.r && pr.y > r.y && pr.y < r.y + r.h) {
         this.applyHit(pr.owner, foe, { dmg: pr.dmg, kb: 8, hs: 90, hstun: 340 }, false);
-        this.fx.hitSpark(wx(pr.x), wy(pr.y), 0, pr.color, true);
+        this.fx.hitSpark(wx(pr.x), wy(pr.y), 0, pr.color, true, Math.sign(pr.vx) || 1);
         this.fx.releaseProjectile(pr.slot);
         G.projectiles.splice(i, 1);
+        if (G.roundOver) return; // M3: lethal projectile ends all further hits
         continue;
       }
       if (pr.life <= 0 || pr.x < -40 || pr.x > W + 40) {
@@ -411,6 +528,7 @@ export class Game {
           this.applyHit(w.owner, foe2, { dmg: w.owner.def.stats.specialDmg, kb: 10, hs: 110, hstun: 400 }, false);
         }
         G.warnings.splice(j, 1);
+        if (G.roundOver) return; // M3: lethal warning strike ends the round
       }
     }
     if (G.warnings.length) this.fx.showWarning(wx(G.warnings[0].x));
@@ -423,10 +541,10 @@ export class Game {
     if (inp.wasPressed('ArrowUp') || inp.wasPressed('KeyW')) { G.menuSel = (G.menuSel + 2) % 3; SFX.select(); }
     if (inp.wasPressed('ArrowDown') || inp.wasPressed('KeyS')) { G.menuSel = (G.menuSel + 1) % 3; SFX.select(); }
     if (inp.wasPressed('Enter') || inp.wasPressed('KeyJ')) {
-      if (G.showHowto) { G.showHowto = false; return; }
+      if (G.showHowto) { G.showHowto = false; this.ui.setHowto(false); return; }
       this.menuPick(G.menuSel);
     }
-    if (inp.wasPressed('Escape')) G.showHowto = false;
+    if (inp.wasPressed('Escape')) { G.showHowto = false; this.ui.setHowto(false); }
     this.ui._highlightMenu(G.menuSel);
   }
   menuPick(i) {
@@ -434,8 +552,8 @@ export class Game {
     SFX.select();
     G.menuSel = i;
     if (i === 0) { G.screen = 'mode'; G.modeSel = 0; }
-    else if (i === 1) G.showHowto = !G.showHowto;
-    else { G.muted = toggleMute(); }
+    else if (i === 1) { G.showHowto = !G.showHowto; this.ui.setHowto(G.showHowto); }
+    else { G.muted = toggleMute(); this.ui.setMuted(G.muted); }
   }
   updateMode() {
     const G = this.G, inp = this.input;
@@ -501,7 +619,9 @@ export class Game {
   updateFight(dt) {
     const G = this.G;
     G.timerAcc += dt;
-    if (G.timerAcc >= 1000) {
+    // 1e-6 ms epsilon: repeated float adds of 1000/60 can land a hair
+    // below 1000 at the exact second boundary and delay the tick a step.
+    if (G.timerAcc >= 1000 - 1e-6) {
       G.timerAcc -= 1000; G.timer--;
       if (G.timer <= 0) {
         const w = G.p1.hp === G.p2.hp ? (Math.random() < 0.5 ? G.p1 : G.p2) : (G.p1.hp > G.p2.hp ? G.p1 : G.p2);
@@ -509,10 +629,24 @@ export class Game {
         return;
       }
     }
-    if (G.ultSeq) {
-      G.ultSeq.t += dt;
-      if (G.ultSeq.t > 700 && !G.ultSeq.hitDone) this.resolveUltimateHit();
-      if (G.ultSeq.t >= G.ultSeq.dur) G.ultSeq = null;
+    // M4: one ultimate sequence per player, resolved in fixed P1-then-P2
+    // order. If both resolve on the same step, the first lethal hit ends
+    // the round (M3 guard) and the second resolve is skipped — never both.
+    for (let s = 0; s < 2; s++) {
+      const u = G.ultSeqs[s];
+      if (!u) continue;
+      u.t += dt;
+      // Buildup FX: energy visibly gathers on the caster before the hit.
+      if (u.t <= 700) {
+        u.fxT += dt;
+        if (u.fxT >= 110) {
+          u.fxT = 0;
+          this.fx.burst(wx(u.caster.x), wy(u.caster.y - 110), 0.5, u.color, 6, 2.5, 500);
+        }
+      }
+      if (u.t > 700 && !u.hitDone) this.resolveUltimateHit(u);
+      if (G.roundOver) return;
+      if (u.t >= u.dur) G.ultSeqs[s] = null;
     }
     const p1in = this.input.readPlayer(P1);
     let p2in;
@@ -525,12 +659,16 @@ export class Game {
       }
     }
     this.updateFighter(G.p1, G.p2, p1in, dt);
+    if (G.roundOver) return; // M3: stop the update the moment a round ends
     this.updateFighter(G.p2, G.p1, p2in, dt);
+    if (G.roundOver) return;
     this.checkMeleeHit(G.p1, G.p2, dt);
+    if (G.roundOver) return;
     this.checkMeleeHit(G.p2, G.p1, dt);
+    if (G.roundOver) return;
     this.updateProjectiles(dt);
     if (this.input.wasPressed('Escape')) this.toMenu();
-    if (this.input.wasPressed('KeyM')) { G.muted = toggleMute(); }
+    if (this.input.wasPressed('KeyM')) { G.muted = toggleMute(); this.ui.setMuted(G.muted); }
   }
   updateRoundEnd(dt) {
     const G = this.G;
@@ -560,7 +698,11 @@ export class Game {
   }
 
   // ---- per-frame update (called by main; hitstop/slowmo handled there) ----
-  update(dt, now) {
+  // With the fixed-timestep accumulator, update() runs several times per
+  // rendered frame. `firstStep` is true only for the first sub-step of a
+  // frame: menu/mode/select/results read key EDGES, which must fire once
+  // per frame, not once per sub-step (M5).
+  update(dt, now, firstStep = true, frameDt = null) {
     const G = this.G;
     if (G.announce) {
       G.announceT += dt;
@@ -569,13 +711,13 @@ export class Game {
     if (G.combo.timer > 0) { G.combo.timer -= dt; if (G.combo.timer <= 0) G.combo.count = 0; }
     if (G.comboBreak > 0) G.comboBreak -= dt;
     switch (G.screen) {
-      case 'menu': this.updateMenu(); break;
-      case 'mode': this.updateMode(); break;
-      case 'select': this.updateSelect(dt); break;
+      case 'menu': if (firstStep) this.updateMenu(); break;
+      case 'mode': if (firstStep) this.updateMode(); break;
+      case 'select': if (firstStep) this.updateSelect(frameDt ?? dt); break;
       case 'intro': this.updateIntro(dt); break;
       case 'fight': this.updateFight(dt); break;
       case 'roundEnd': this.updateRoundEnd(dt); break;
-      case 'results': this.updateResults(); break;
+      case 'results': if (firstStep) this.updateResults(); break;
       default: break;
     }
   }
@@ -589,6 +731,9 @@ export class Game {
       combo: { count: G.combo.count, side: G.combo.side },
       matchWinner: G.matchWinner ? G.matchWinner.def.id : null,
       announce: G.announce ? G.announce.text : null,
+      // debug: ultimate sequence progress for impact-frame capture
+      ultT: (G.ultSeqs[0] || G.ultSeqs[1] || { t: 0 }).t,
+      ultHit: !!(G.ultSeqs[0] || G.ultSeqs[1] || {}).hitDone,
     };
   }
 }

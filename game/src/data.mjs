@@ -34,7 +34,7 @@ export const FIGHTERS = [
     signature: 'SOUL CHAIN — shadow chains lash out and drag the foe close.',
     ultimate: 'JUDGMENT OF THE UNDERWORLD',
     ultimateDesc: 'Dark chains bind the foe as underworld energy erupts beneath them.',
-    colors: { skin: '#1a1a22', armor: '#0d0d12', armorDark: '#000000', cloth: '#d4af37', glow: '#7dff5e', energy: '#b14dff' },
+    colors: { skin: '#2b2b36', armor: '#2e2e40', armorDark: '#1a1a26', cloth: '#d4af37', glow: '#7dff5e', energy: '#b14dff' },
     stats: { speed: 4.1, jump: 15.0, hp: 950, lightDmg: 38, heavyDmg: 85, specialDmg: 130, reach: 1.15, weight: 1.0 },
     weapon: 'claws', height: 1.0,
   },
@@ -61,14 +61,14 @@ export function byId(id) {
 export function attackDefs(def) {
   const s = def.stats;
   return {
-    light: { startup: 90, active: 90, recovery: 160, range: 120 * s.reach, dmg: s.lightDmg, kb: 4, hs: 70, hstun: 260 },
-    heavy: { startup: 200, active: 110, recovery: 300, range: 140 * s.reach, dmg: s.heavyDmg, kb: 11, hs: 120, hstun: 420 },
-    special: { startup: 240, active: 120, recovery: 320, range: 170 * s.reach, dmg: s.specialDmg, kb: 9, hs: 100, hstun: 380, cost: 20 },
+    light: { startup: 90, active: 90, recovery: 160, range: 120 * s.reach, dmg: s.lightDmg, kb: 4, hs: 70, hstun: 400 },
+    heavy: { startup: 200, active: 110, recovery: 300, range: 140 * s.reach, dmg: s.heavyDmg, kb: 11, hs: 120, hstun: 650 },
+    special: { startup: 240, active: 120, recovery: 320, range: 170 * s.reach, dmg: s.specialDmg, kb: 9, hs: 100, hstun: 700, cost: 20 },
     ultimate: { startup: 500, active: 200, recovery: 600, range: 560, dmg: 300, kb: 22, hs: 220, hstun: 700, cost: 100 },
   };
 }
 
-export function poseFor(state, stateT, stateDur, now) {
+export function poseFor(state, stateT, stateDur, now, id) {
   const prog = stateDur > 0 ? Math.min(1, stateT / stateDur) : 0;
   const p = {
     hipY: 0, lean: 0,
@@ -81,6 +81,20 @@ export function poseFor(state, stateT, stateDur, now) {
       const s = Math.sin(now / 350);
       p.hipY = s * 2; p.armF = 0.55 + s * 0.05; p.armB = -0.45 - s * 0.05;
       p.legF = 0.10; p.legB = -0.10; p.lean = 0.04;
+      // per-fighter idle stance: same rig, four different silhouettes
+      if (id === 'wukong') { // low, springy, arms loose and wide
+        p.hipY += 7; p.legF = 0.26; p.legB = -0.26; p.kneeF = 0.45; p.kneeB = 0.45;
+        p.armF = 0.85; p.armB = -0.75; p.elbF = 0.6; p.elbB = 0.6; p.lean = 0.12;
+      } else if (id === 'gatotkaca') { // heroic upright, chest out, wide base
+        p.hipY -= 2; p.legF = 0.20; p.legB = -0.20; p.lean = 0.0;
+        p.armF = 0.45; p.armB = -0.35;
+      } else if (id === 'anubis') { // regal, still, arms close to the body
+        p.legF = 0.06; p.legB = -0.06; p.lean = 0.0;
+        p.armF = 0.30; p.armB = -0.25; p.elbF = 1.1; p.elbB = 1.1;
+      } else if (id === 'thor') { // heavy wide brawler, hammer-side low
+        p.legF = 0.24; p.legB = -0.24; p.kneeF = 0.35; p.kneeB = 0.35;
+        p.lean = 0.10; p.armF = 0.40; p.armB = -0.55; p.hipY += 3;
+      }
       break;
     }
     case 'walk': {

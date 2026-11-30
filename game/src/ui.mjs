@@ -27,6 +27,7 @@ export class UI {
       resCombo: $('res-combo'), resDamage: $('res-damage'), resSub: $('res-sub'),
       resultBtns: [...document.querySelectorAll('#screen-results .res-btn')],
       lockBtn: $('lock-in'), selectHint: $('select-hint'),
+      howto: $('howto'), soundItem: document.querySelectorAll('#screen-menu .menu-item')[2],
     };
     this.handlers = {};
     this.portraits = {};
@@ -71,6 +72,14 @@ export class UI {
       const img = card.querySelector('img');
       if (map[def.id]) img.src = map[def.id];
     }
+  }
+
+  // m8: menu state (how-to panel, SOUND label) must reach the DOM.
+  setHowto(visible) {
+    if (this.el.howto) this.el.howto.classList.toggle('hidden', !visible);
+  }
+  setMuted(muted) {
+    if (this.el.soundItem) this.el.soundItem.textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
   }
 
   showScreen(name) {
@@ -121,10 +130,12 @@ export class UI {
     this.el.resTitle.textContent = title;
     this.el.resTitle.style.color = w === g.p1 ? '#ffd94a' : '#ff4040';
     this.el.resWinner.src = this.portraits[w.def.id] || '';
+    // H4: explicit P1/P2 mapping + correct singular/plural ("1 hit").
+    const hits = (n) => `${n} hit${n === 1 ? '' : 's'}`;
     this.el.resScore.textContent = `Match score:  ${g.p1.roundsWon}  —  ${g.p2.roundsWon}`;
-    this.el.resCombo.textContent = `Max combo:  P1 ${g.p1.maxCombo} hits   ·   P2 ${g.p2.maxCombo} hits`;
+    this.el.resCombo.textContent = `Max combo:  P1 ${hits(g.p1.maxCombo)}   ·   P2 ${hits(g.p2.maxCombo)}`;
     this.el.resDamage.textContent = `Total damage dealt:  P1 ${g.p1.totalDamage}   ·   P2 ${g.p2.totalDamage}`;
-    this.el.resSub.textContent = `${g.p1.def.name} vs ${g.p2.def.name}  ·  The Eternal Arena`;
+    this.el.resSub.textContent = `P1: ${g.p1.def.name}  vs  P2: ${g.p2.def.name}  ·  The Eternal Arena`;
   }
 
   // Per-frame HUD refresh from the game state object.

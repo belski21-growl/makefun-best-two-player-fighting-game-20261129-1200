@@ -2,6 +2,7 @@
 // retreats, uses specials and ultimate when charged. Reaction delays and
 // randomness keep it challenging without cheating: it reads only the same
 // distance / energy the player can see, never the player's inputs.
+import { attackDefs } from './data.mjs';
 export function makeAI(difficulty) {
   const ai = {
     thinkTimer: 0,
@@ -16,12 +17,18 @@ export function makeAI(difficulty) {
   ai.update = function (me, foe, dt) {
     ai.thinkTimer -= dt;
     ai.planTimer -= dt;
-    if (ai.thinkTimer > 0 && ai.planTimer > 0) return ai.plan;
+    // m2: re-plan ONLY when BOTH timers expired — either timer still
+    // running means the current plan (and reaction delay) still stands.
+    if (ai.thinkTimer > 0 || ai.planTimer > 0) return ai.plan;
     ai.thinkTimer = ai.reactionMs + Math.random() * 160;
 
     const dist = Math.abs(foe.x - me.x);
     const foeAttacking = foe.state === 'light' || foe.state === 'heavy' || foe.state === 'special';
-    const foeInStartup = foeAttacking && foe.stateT < 0.4;
+    // m2: startup is 90–240 MILLISECONDS (attackDefs), not 0.4 ms. Compare
+    // stateT against the foe's actual startup so the telegraph-block
+    // reads a real attack wind-up.
+    const foeAtk = foeAttacking ? attackDefs(foe.def)[foe.state] : null;
+    const foeInStartup = !!foeAtk && foe.stateT < foeAtk.startup;
 
     // Ultimate when full — the fair, readable way to lose a round.
     if (me.energy >= 100 && dist < 320 && Math.random() < 0.8) {

@@ -7,7 +7,17 @@ import * as THREE from 'three';
 function floorTexture() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
   const g = c.getContext('2d');
+  // deterministic pseudo-random so the floor looks identical every load
+  let seed = 1234567;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   g.fillStyle = '#4a3f55'; g.fillRect(0, 0, 1024, 512);
+  // large stone-tone patches for surface variation
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = `rgba(${20 + rnd() * 30 | 0},${16 + rnd() * 22 | 0},${30 + rnd() * 28 | 0},0.25)`;
+    g.beginPath();
+    g.ellipse(rnd() * 1024, rnd() * 512, 40 + rnd() * 110, 24 + rnd() * 60, rnd() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
   // stone tiles with perspective-ish seams
   g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 3;
   for (let x = 0; x <= 1024; x += 128) {
@@ -16,16 +26,50 @@ function floorTexture() {
   for (let y = 0; y <= 512; y += 128) {
     g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke();
   }
-  // cracks
+  // cracks — many, branching
   g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(200, 300); g.lineTo(260, 340); g.lineTo(300, 320); g.stroke();
-  g.beginPath(); g.moveTo(700, 120); g.lineTo(760, 180); g.lineTo(820, 160); g.stroke();
+  const crackStarts = [[200, 300], [700, 120], [120, 90], [880, 380], [420, 430], [950, 180], [60, 420], [560, 60]];
+  for (const [sx, sy] of crackStarts) {
+    let x = sx, y = sy;
+    g.beginPath(); g.moveTo(x, y);
+    for (let i = 0; i < 4; i++) { x += (rnd() - 0.5) * 140; y += (rnd() - 0.3) * 70; g.lineTo(x, y); }
+    g.stroke();
+  }
+  // debris speckles
+  for (let i = 0; i < 420; i++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.28)' : 'rgba(220,200,160,0.10)';
+    const r = 1 + rnd() * 3;
+    g.beginPath(); g.arc(rnd() * 1024, rnd() * 512, r, 0, Math.PI * 2); g.fill();
+  }
   // gold edge line + glowing rune rings at centre
   g.fillStyle = '#d4af37'; g.fillRect(0, 0, 1024, 8);
   g.strokeStyle = 'rgba(212,175,55,0.85)'; g.lineWidth = 5;
   g.beginPath(); g.ellipse(512, 300, 260, 42, 0, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = 'rgba(140,200,255,0.6)'; g.lineWidth = 3;
   g.beginPath(); g.ellipse(512, 300, 180, 28, 0, 0, Math.PI * 2); g.stroke();
+  // rune glyphs ringing the circle: short angular gold strokes
+  g.strokeStyle = 'rgba(212,175,55,0.75)'; g.lineWidth = 3;
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const rx = 512 + Math.cos(a) * 220, ry = 300 + Math.sin(a) * 36;
+    g.beginPath();
+    g.moveTo(rx - 8, ry + 6); g.lineTo(rx, ry - 8); g.lineTo(rx + 8, ry + 6);
+    g.stroke();
+  }
+  // gold inlay rays from the centre ring
+  g.strokeStyle = 'rgba(212,175,55,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.3;
+    g.beginPath();
+    g.moveTo(512 + Math.cos(a) * 265, 300 + Math.sin(a) * 43);
+    g.lineTo(512 + Math.cos(a) * 330, 300 + Math.sin(a) * 54);
+    g.stroke();
+  }
+  // vignette: dark edges so the floor fades into the arena gloom
+  const vg = g.createRadialGradient(512, 256, 180, 512, 256, 620);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(5,2,10,0.55)');
+  g.fillStyle = vg; g.fillRect(0, 0, 1024, 512);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -47,7 +91,7 @@ export function buildArena(scene) {
   // ---- floor ----
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(46, 16),
-    new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.85, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.7, metalness: 0.18 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0, 2);
@@ -84,6 +128,49 @@ export function buildArena(scene) {
   shafts.receiveShadow = true;
   scene.add(shafts);
   scene.add(caps);
+
+  // ---- scattered debris + broken pillar chunks + foreground rocks ----
+  // The lower ~40% of the frame is floor: it must not read as empty.
+  let seed = 987654;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const debrisMat = new THREE.MeshStandardMaterial({ color: 0x3a3048, roughness: 0.95 });
+  const debrisGeo = new THREE.DodecahedronGeometry(0.16, 0);
+  const debris = new THREE.InstancedMesh(debrisGeo, debrisMat, 16);
+  const dummyD = new THREE.Object3D();
+  for (let i = 0; i < 16; i++) {
+    const x = -10 + rnd() * 20;
+    const z = 0.8 + rnd() * 3.4; // foreground band, clear of the fight lane centre
+    dummyD.position.set(x, 0.08, z);
+    dummyD.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    const s = 0.5 + rnd() * 1.1;
+    dummyD.scale.set(s, s * 0.7, s);
+    dummyD.updateMatrix();
+    debris.setMatrixAt(i, dummyD.matrix);
+  }
+  debris.castShadow = true;
+  debris.receiveShadow = true;
+  scene.add(debris);
+  // two broken pillar chunks lying at the arena edges
+  const chunkMat = new THREE.MeshStandardMaterial({ color: 0x2e2438, roughness: 0.9 });
+  for (const s of [-1, 1]) {
+    const chunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 1.6, 10), chunkMat);
+    chunk.rotation.z = Math.PI / 2;
+    chunk.rotation.y = s * 0.4;
+    chunk.position.set(s * 10.5, 0.45, -1.5);
+    chunk.castShadow = true;
+    chunk.receiveShadow = true;
+    scene.add(chunk);
+  }
+  // two foreground rocks framing the bottom corners of the shot
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x241c30, roughness: 1 });
+  for (const s of [-1, 1]) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), rockMat);
+    rock.position.set(s * 8.6, 0.25, 4.6);
+    rock.scale.set(1.4, 0.7, 1);
+    rock.rotation.set(0.3, s * 0.7, 0.2);
+    rock.castShadow = true;
+    scene.add(rock);
+  }
 
   // ---- crimson moon + halo ----
   const moon = new THREE.Mesh(

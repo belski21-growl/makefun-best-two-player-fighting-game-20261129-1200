@@ -32,12 +32,20 @@ export class Input {
       if (r) { this.mouse.x -= r.left; this.mouse.y -= r.top; }
     };
     this._onClick = () => { this.mouse.clicked = true; };
+    // m4: losing window focus must never leave a held key stuck down.
+    this._onBlur = () => {
+      this.down = Object.create(null);
+      this.pressed = Object.create(null);
+    };
+    this._onVisibility = () => { if (document.hidden) this._onBlur(); };
   }
   attach() {
     window.addEventListener('keydown', this._onDown);
     window.addEventListener('keyup', this._onUp);
     window.addEventListener('mousemove', this._onMove);
     window.addEventListener('mousedown', this._onClick);
+    window.addEventListener('blur', this._onBlur);
+    document.addEventListener('visibilitychange', this._onVisibility);
   }
   wasPressed(code) { return !!this.pressed[code]; }
   isDown(code) { return !!this.down[code]; }

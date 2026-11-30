@@ -4,7 +4,10 @@ html, body {
   font-family: Georgia, 'Times New Roman', serif;
 }
 body { display: flex; align-items: center; justify-content: center; }
-#stage { width: min(1280px, 100vw); position: relative; }
+/* The stage + hint line must fit inside the viewport: at 1280x720 a
+   full-width stage pushed #hint below the fold and it was clipped in
+   screenshots. Shrink the stage to leave room for the hint. */
+#stage { width: min(1280px, 100vw, calc((100vh - 34px) * 16 / 9)); position: relative; }
 #gl { width: 100%; aspect-ratio: 16 / 9; }
 #gl canvas {
   display: block; width: 100%; height: 100%;
@@ -23,7 +26,7 @@ body { display: flex; align-items: center; justify-content: center; }
 .bars { width: 460px; }
 .bar { position: relative; background: #3d0a12; border: 2px solid #d4af37; overflow: hidden; }
 .bar.hp { height: 26px; }
-.bar.en { height: 12px; margin-top: 6px; border-width: 1px; background: #14102a; }
+.bar.en { height: 14px; margin-top: 6px; border-width: 1px; background: #14102a; }
 .bar .fill { position: absolute; top: 0; bottom: 0; left: 0; background: linear-gradient(#ffd94a, #7d0a1a); transition: width 0.12s linear; }
 .bar.en .fill { background: linear-gradient(90deg, #4d8dff, #e8b6ff); }
 .bar .ghost { position: absolute; top: 0; bottom: 0; left: 0; background: #e8e8e8; transition: width 0.4s linear; }
@@ -33,7 +36,7 @@ body { display: flex; align-items: center; justify-content: center; }
   text-shadow: 2px 2px 0 #000; letter-spacing: 0.5px; }
 .pips i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #d4af37; background: #3a2a1a; margin: 0 3px; }
 .pips i.won { background: #ffd94a; }
-.ult-ready { display: none; margin-top: 4px; font-family: Impact, 'Arial Black', sans-serif; font-size: 15px; color: #ffd94a; text-shadow: 1px 1px 0 #000; animation: pulse 0.7s infinite alternate; }
+.ult-ready { display: none; margin-top: 4px; font-family: Impact, 'Arial Black', sans-serif; font-size: 16px; color: #ffd94a; text-shadow: 1px 1px 0 #000; animation: pulse 0.7s infinite alternate; }
 .ult-ready.on { display: block; }
 .hud-side.right .ult-ready { text-align: right; }
 @keyframes pulse { from { opacity: 0.6; } to { opacity: 1; } }
@@ -72,33 +75,39 @@ body { display: flex; align-items: center; justify-content: center; }
 .foot { font-size: 16px; color: #9a8fa8; margin: 8px 0 0; }
 .foot.dim { color: #9a8fa8; }
 .screen-title { font-family: Impact, 'Arial Black', sans-serif; font-size: 58px; color: #ffd94a; margin: 10px 0 26px; text-shadow: 3px 3px 0 #000; }
-.screen-title.small { font-size: 44px; margin-bottom: 18px; }
+.screen-title.small { font-size: 44px; margin-bottom: 14px; }
 .mode-row { display: flex; gap: 32px; }
 .mode-card { width: 280px; height: 230px; padding: 20px; display: flex; flex-direction: column; gap: 16px; align-items: center;
   background: rgba(10, 5, 16, 0.78); border: 2px solid #5a4a6a; color: #e8ecf2; cursor: pointer; }
 .mode-card.sel { border: 4px solid #ffd94a; background: rgba(212, 175, 55, 0.25); }
 .mode-name { font-family: Impact, 'Arial Black', sans-serif; font-size: 34px; color: #ffd94a; }
 .mode-desc { font-size: 16px; line-height: 1.5; color: #cbb8d8; }
-#select-cards { display: flex; gap: 26px; }
-.fighter-card { width: 240px; background: rgba(10, 5, 16, 0.8); border: 2px solid #5a4a6a; padding: 12px 10px 10px; cursor: pointer; }
+#select-cards { display: flex; gap: 20px; }
+.fighter-card { width: 232px; background: rgba(10, 5, 16, 0.8); border: 2px solid #5a4a6a; padding: 10px 10px 8px; cursor: pointer; }
 .fighter-card.sel { border: 4px solid #ffd94a; background: rgba(212, 175, 55, 0.22); }
 .fighter-card.p1, .fighter-card.p2 { border-color: #ff4040; }
-.card-portrait { height: 132px; display: flex; align-items: center; justify-content: center; }
-.card-portrait img { width: 132px; height: 132px; }
+.card-portrait { height: 116px; display: flex; align-items: center; justify-content: center; }
+.card-portrait img { width: 116px; height: 116px; }
 .card-name { font-family: Impact, 'Arial Black', sans-serif; font-size: 24px; margin-top: 4px; }
-.card-origin, .card-style { font-size: 14px; color: #cbb8d8; margin-top: 3px; }
+.card-origin, .card-style { font-size: 15px; color: #d8cce0; margin-top: 3px; }
 .card-power { font-size: 14px; margin-top: 3px; }
-.card-sig { font-size: 13px; color: #9a8fa8; margin-top: 8px; line-height: 1.35; min-height: 52px; }
+.card-sig { font-size: 14px; color: #d8cce0; margin-top: 8px; line-height: 1.35; min-height: 52px; }
 .card-lock { font-family: Impact, 'Arial Black', sans-serif; font-size: 18px; color: #ff4040; min-height: 22px; }
-.select-ult { font-family: Impact, 'Arial Black', sans-serif; font-size: 21px; color: #fff; margin-top: 16px; }
-.select-desc, .select-tag { font-size: 15px; color: #cbb8d8; margin-top: 4px; }
-#lock-in { margin-top: 14px; padding: 10px 42px; font-family: Impact, 'Arial Black', sans-serif; font-size: 22px; letter-spacing: 1px;
+/* H4: semi-solid backing so select text stays readable over the arena */
+.select-ult { font-family: Impact, 'Arial Black', sans-serif; font-size: 21px; color: #fff; margin-top: 12px; background: rgba(8, 4, 14, 0.65); padding: 3px 16px; }
+.select-desc, .select-tag { font-size: 15px; color: #e0d4ea; margin-top: 4px; background: rgba(8, 4, 14, 0.55); padding: 2px 14px; }
+#select-hint { font-size: 16px; color: #d8cce0; }
+#lock-in { margin-top: 10px; padding: 10px 42px; font-family: Impact, 'Arial Black', sans-serif; font-size: 22px; letter-spacing: 1px;
   color: #1a0a00; background: #ffd94a; border: 2px solid #d4af37; cursor: pointer; }
-.res-title { font-family: Impact, 'Arial Black', sans-serif; font-size: 80px; margin: 26px 0 6px; text-shadow: 3px 3px 0 #000; }
-.res-portrait { width: 140px; height: 140px; border: 3px solid #d4af37; background: radial-gradient(circle at 50% 40%, #3a2a55, #0a0a12); }
-.res-line { font-size: 20px; color: #e8ecf2; margin-top: 10px; }
-.res-line.dim { color: #9a8fa8; font-size: 16px; }
-.res-row { display: flex; gap: 24px; margin-top: 26px; }
+/* H5: lighter overlay at the bottom so the winner/loser models show */
+#screen-results { background: linear-gradient(rgba(5, 3, 10, 0.72), rgba(5, 3, 10, 0.30)); }
+.res-title { font-family: Impact, 'Arial Black', sans-serif; font-size: 76px; margin: 14px 0 4px; text-shadow: 3px 3px 0 #000; }
+.res-portrait { width: 124px; height: 124px; border: 3px solid #d4af37; background: radial-gradient(circle at 50% 40%, #3a2a55, #0a0a12); }
+/* H4: proper stats card instead of thin text floating over the fighter */
+.res-card { background: rgba(8, 4, 14, 0.82); border: 2px solid #d4af37; padding: 10px 28px 12px; margin-top: 10px; }
+.res-line { font-size: 21px; color: #f2ead8; margin-top: 6px; }
+.res-line.dim { color: #cbb8d8; font-size: 17px; }
+.res-row { display: flex; gap: 24px; margin-top: 18px; }
 .res-btn { width: 250px; padding: 12px 0; font-family: Impact, 'Arial Black', sans-serif; font-size: 21px;
   color: #d8d0e0; background: rgba(10, 5, 16, 0.7); border: 2px solid #5a4a6a; cursor: pointer; }
 .res-btn.sel { color: #ffd94a; border-color: #ffd94a; background: rgba(212, 175, 55, 0.3); }

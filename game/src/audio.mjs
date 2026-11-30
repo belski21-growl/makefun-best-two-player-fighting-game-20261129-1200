@@ -17,7 +17,12 @@ function ensure() {
 }
 
 export function unlockAudio() {
-  if (ensure() && actx.state === 'suspended') actx.resume();
+  // m7: resume() rejects when the context is not allowed to start —
+  // swallow it instead of surfacing an unhandled rejection.
+  if (ensure() && actx.state === 'suspended') {
+    const p = actx.resume();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  }
 }
 window.addEventListener('keydown', unlockAudio);
 window.addEventListener('mousedown', unlockAudio);
