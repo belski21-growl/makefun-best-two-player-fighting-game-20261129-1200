@@ -61,8 +61,10 @@
   // A pose is a set of joint angles (radians, 0 = straight down for legs,
   // 0 = straight forward for arms). Facing is applied by the caller via
   // ctx scale; all angles are drawn facing +x.
-  function poseFor(state, t) {
-    // t = 0..1 progress inside the current state animation
+  function poseFor(state, stateT, stateDur, now) {
+    // stateT/stateDur in ms; prog = 0..1 progress inside the current attack.
+    // Idle/walk loop on wall-clock time so they keep breathing while standing.
+    var prog = stateDur > 0 ? Math.min(1, stateT / stateDur) : 0;
     var p = {
       hipY: 0, lean: 0,           // body offsets
       legF: 0.12, legB: -0.12, kneeF: 0.25, kneeB: 0.25, // legs
@@ -71,15 +73,15 @@
     };
     switch (state) {
       case 'idle':
-        var s = Math.sin(t * Math.PI * 2);
+        var s = Math.sin(now / 350);
         p.hipY = s * 2; p.armF = 0.55 + s * 0.05; p.armB = -0.45 - s * 0.05;
         p.legF = 0.10; p.legB = -0.10; p.lean = 0.04;
         break;
       case 'walk':
-        var w = Math.sin(t * Math.PI * 2);
+        var w = Math.sin(now / 130);
         p.legF = w * 0.55; p.legB = -w * 0.55; p.kneeF = 0.5 + Math.max(0, -w) * 0.4;
         p.kneeB = 0.5 + Math.max(0, w) * 0.4; p.armF = -w * 0.3 + 0.4; p.armB = w * 0.3 - 0.3;
-        p.hipY = Math.abs(Math.cos(t * Math.PI * 2)) * -2; p.lean = 0.08;
+        p.hipY = Math.abs(Math.cos(now / 130)) * -2; p.lean = 0.08;
         break;
       case 'crouch':
         p.crouch = 1; p.hipY = 34; p.legF = 1.15; p.legB = -0.9; p.kneeF = 1.5; p.kneeB = 1.6;
@@ -90,17 +92,17 @@
         p.hipY = -6; p.lean = -0.06;
         break;
       case 'light': // quick jab / staff poke
-        var e = Math.sin(Math.min(1, t * 1.4) * Math.PI);
+        var e = Math.sin(prog * Math.PI);
         p.armF = 1.55 * e + 0.3; p.elbF = 0.15; p.lean = 0.18 * e;
         p.legF = 0.35; p.legB = -0.3; p.armB = -0.9;
         break;
       case 'heavy': // big overhead / cross swing
-        var h = Math.sin(Math.min(1, t) * Math.PI);
+        var h = Math.sin(prog * Math.PI);
         p.armF = 2.6 * h - 0.6; p.elbF = 0.25; p.armB = -1.4 * h - 0.2;
         p.lean = 0.35 * h; p.legF = 0.55; p.legB = -0.5; p.hipY = 4 * h;
         break;
       case 'special':
-        var sp = Math.sin(Math.min(1, t) * Math.PI);
+        var sp = Math.sin(prog * Math.PI);
         p.armF = 2.2 * sp; p.armB = 2.2 * sp; p.elbF = 0.3; p.elbB = 0.3;
         p.lean = -0.15 * sp; p.legF = 0.5; p.legB = -0.5; p.hipY = 6 * sp;
         break;
@@ -116,7 +118,7 @@
         p.armF = 0.3; p.armB = -0.3;
         break;
       case 'win':
-        var wv = Math.sin(t * Math.PI * 4);
+        var wv = Math.sin(now / 180);
         p.armF = -2.4; p.armB = -2.4; p.elbF = 0.2; p.elbB = 0.2;
         p.hipY = -8 + wv * 3; p.legF = 0.15; p.legB = -0.15; p.lean = -0.1;
         break;
@@ -133,7 +135,7 @@
   function drawFighter(ctx, f, now) {
     var def = f.def, C = def.colors;
     var H = 215 * (def.height || 1);
-    var p = poseFor(f.state, f.stateT);
+    var p = poseFor(f.state, f.stateT, f.stateDur, now);
     var fx = f.facing;
     var glow = (f.state === 'special' || f.state === 'ultimate' || f.aura) ? 1 : 0;
 

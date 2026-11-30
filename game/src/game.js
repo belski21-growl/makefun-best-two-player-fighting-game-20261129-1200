@@ -144,8 +144,8 @@
 
   function beginUltimate(f) {
     var foe = f === G.p1 ? G.p2 : G.p1;
-    G.ultSeq = { caster: f, target: foe, t: 0, dur: 1700, hitDone: false };
-    G.slowmo = 1700;
+    G.ultSeq = { caster: f, target: foe, t: 0, dur: 1500, hitDone: false };
+    G.slowmo = 1000;
     Audio.SFX.ultimate();
     announce(f.def.ultimate, f.def.name + ' UNLEASHES THE ULTIMATE', 1500, f.def.colors.energy);
   }
@@ -245,6 +245,7 @@
 
   function checkMeleeHit(att, vic) {
     if (!att.attack || att.attackHit) return;
+    if (att.attackKind === 'ultimate') return; // ultimate damage comes only from resolveUltimateHit
     var a = att.attack;
     var t = att.stateT;
     if (t < a.startup || t > a.startup + a.active) return;
@@ -284,8 +285,9 @@
     // facing (only when free)
     if (!busy && !stunned && f.onGround) f.facing = foe.x >= f.x ? 1 : -1;
 
-    // attack animation end
-    if (busy && f.stateT >= f.stateDur) {
+    // attack animation end (only for attack states — ko/win persist)
+    var atkState = f.state === 'light' || f.state === 'heavy' || f.state === 'special' || f.state === 'ultimate';
+    if (atkState && f.stateT >= f.stateDur) {
       if (f.state === 'special' && !f.attackHit && f.attackKind === 'special' && f.stateT < f.stateDur + 1) {
         // projectile spawns at the end of startup (handled below)
       }
@@ -298,7 +300,7 @@
       f.state = 'idle'; f.stateT = 0; f.attack = null; f.attackKind = null;
     }
     // special projectile spawns once at startup end
-    if (f.state === 'special' && !f.projSpawned && f.stateT >= f.attack.startup) {
+    if (f.state === 'special' && f.attack && !f.projSpawned && f.stateT >= f.attack.startup) {
       f.projSpawned = true;
       spawnSpecialProjectile(f);
     }
@@ -400,7 +402,11 @@
   function drawCenterText(text, sub, color, scale) {
     ctx.save();
     ctx.translate(640, 300);
-    ctx.scale(scale, scale);
+    // shrink the headline until it fits the screen (long ultimate names)
+    ctx.font = '900 92px Impact, "Arial Black", sans-serif';
+    var tw = ctx.measureText(text).width;
+    var fit = tw > 1180 ? 1180 / tw : 1;
+    ctx.scale(scale * fit, scale * fit);
     ctx.textAlign = 'center';
     ctx.font = '900 92px Impact, "Arial Black", sans-serif';
     ctx.lineWidth = 10; ctx.strokeStyle = '#000';
@@ -815,7 +821,7 @@
     // ultimate cinematic
     if (G.ultSeq) {
       G.ultSeq.t += dt;
-      if (G.ultSeq.t > 900 && !G.ultSeq.hitDone) resolveUltimateHit();
+      if (G.ultSeq.t > 700 && !G.ultSeq.hitDone) resolveUltimateHit();
       if (G.ultSeq.t >= G.ultSeq.dur) G.ultSeq = null;
     }
     var p1in = Input.readPlayer(Input.P1);
@@ -909,7 +915,16 @@
     setHp: function (side, hp) { var f = side === 1 ? G.p1 : G.p2; if (f) { f.hp = hp; f.ghostHp = hp; } return true; },
     setEnergy: function (side, e) { var f = side === 1 ? G.p1 : G.p2; if (f) f.energy = e; return true; },
     setPositions: function (x1, x2) { if (G.p1) G.p1.x = x1; if (G.p2) G.p2.x = x2; return true; },
-    pose: function (side, state) { var f = side === 1 ? G.p1 : G.p2; if (f) { f.state = state; f.stateT = 0; f.stateDur = 99999; } return true; },
+    pose: function (side, state) {
+      var f = side === 1 ? G.p1 : G.p2;
+      if (f) {
+        f.state = state; f.stateT = 0;
+        // attack poses: freeze mid-swing so the pose reads in a still frame
+        if (state === 'light' || state === 'heavy' || state === 'special') { f.stateDur = 1000; f.stateT = 450; }
+        else f.stateDur = 99999;
+      }
+      return true;
+    },
     ultimate: function (side) { var f = side === 1 ? G.p1 : G.p2; if (f) { f.energy = 100; startAttack(f, 'ultimate'); } return true; },
     specialFx: function (side) { var f = side === 1 ? G.p1 : G.p2; if (f) { FX.hitSpark(f.x + (f === G.p1 ? 90 : -90), f.y - 130, f.def.colors.energy, true); FX.energyRing(f.x, f.y - 110, f.def.colors.energy, 180); } return true; },
     forceKO: function (side) { var loser = side === 1 ? G.p1 : G.p2; var winner = side === 1 ? G.p2 : G.p1; if (loser) { loser.hp = 0; endRound(winner); } return true; },
