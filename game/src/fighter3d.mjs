@@ -9,6 +9,12 @@
 import * as THREE from 'three';
 import { poseFor } from './data.mjs';
 
+// Staging yaw (radians): rotates BOTH fighters toward the camera so their
+// faces read 3/4 instead of pure profile. 0 = gameplay default (fighters
+// square off along the x-axis); screenshot staging sets ~0.55 via __MW.yaw().
+// applyPose maps it per facing so each face turns toward +z (the camera).
+export const stage = { yaw: 0 };
+
 function std(color, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.25, ...opts });
 }
@@ -145,7 +151,7 @@ export function buildFighter(def) {
   const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   for (const s of [-1, 1]) {
     const eye = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 10, 8),
+      new THREE.SphereGeometry(0.055, 10, 8),
       def.id === 'anubis'
         ? new THREE.MeshBasicMaterial({ color: C.glow })
         : scleraMat,
@@ -153,13 +159,13 @@ export function buildFighter(def) {
     eye.position.set(0.175, 0.14, s * 0.075);
     headG.add(eye);
     if (def.id !== 'anubis') {
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), pupilMat);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), pupilMat);
       pupil.position.set(0.215, 0.14, s * 0.075);
       headG.add(pupil);
     }
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.022, 0.10), browMat);
     brow.position.set(0.18, 0.205, s * 0.075);
-    brow.rotation.x = s * -0.18;
+    brow.rotation.x = s * -0.30;
     headG.add(brow);
   }
   if (def.id !== 'wukong' && def.id !== 'anubis') {
@@ -383,19 +389,22 @@ export function buildFighter(def) {
     armF.hand.add(weapon);
   } else if (def.weapon === 'hammer') {
     weapon = new THREE.Group();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 8), std(0x8a6b3d, { roughness: 0.8 }));
-    handle.position.y = -0.30;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), std(0x8a6b3d, { roughness: 0.8 }));
+    handle.position.y = -0.22;
     handle.castShadow = true;
     weapon.add(handle);
-    // H3: oversized hammer head + bright storm band — readable in silhouette
-    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.26), std(0xd8dce6, { roughness: 0.25, metalness: 0.9 }));
-    headBox.position.y = -0.68;
+    // H3/r3: oversized hammer head + bright storm band — readable in
+    // silhouette. Head raised (was -0.68, hung below the portrait frame)
+    // and swung forward (rotation.z 0.55) so it clears the torso and
+    // reads as a hammer in the 144px select portrait, not a grey fragment.
+    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.30), std(0xd8dce6, { roughness: 0.25, metalness: 0.9 }));
+    headBox.position.y = -0.52;
     headBox.castShadow = true;
     weapon.add(headBox);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.09, 0.28), glow);
-    band.position.y = -0.68;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.10, 0.32), glow);
+    band.position.y = -0.52;
     weapon.add(band);
-    weapon.rotation.z = 0.35;
+    weapon.rotation.z = 1.15;
     armF.hand.add(weapon);
   } else if (def.weapon === 'claws') {
     weapon = new THREE.Group();
@@ -463,7 +472,9 @@ export function applyPose(view, f, now, dtMs = 16) {
   view.headG.rotation.z = -pose.head * 0.8;
   view.hips.position.y = 1.02 - pose.hipY / 100;
   view.group.position.set((f.x - 640) / 100, (600 - f.y) / 100, 0);
-  view.group.rotation.y = f.facing > 0 ? 0 : Math.PI;
+  // Staging yaw: both faces turn toward the camera (+z). Facing +1 turns
+  // by -yaw, facing -1 by +yaw off PI — same 3/4 read on both sides.
+  view.group.rotation.y = f.facing > 0 ? -stage.yaw : Math.PI + stage.yaw;
 
   // ground shadow stays on the floor and shrinks while airborne
   const air = Math.max(0, (600 - f.y) / 100);

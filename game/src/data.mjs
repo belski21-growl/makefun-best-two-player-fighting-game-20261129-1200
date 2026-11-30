@@ -136,7 +136,9 @@ export function poseFor(state, stateT, stateDur, now, id) {
       p.legF = 0.3; p.legB = -0.35; p.lean = -0.08;
       break;
     case 'hit':
-      p.lean = -0.35; p.armF = -0.5; p.armB = -0.9; p.legF = -0.25; p.legB = 0.35; p.head = -0.25;
+      // r3: harder recoil so a landed hit (esp. the ult impact frame)
+      // reads as being thrown back, not just standing. Pose only.
+      p.lean = -0.5; p.armF = -0.9; p.armB = -1.2; p.legF = -0.4; p.legB = 0.5; p.head = -0.4;
       break;
     case 'ko':
       p.crouch = 1; p.hipY = 96; p.lean = 1.35; p.legF = 0.15; p.legB = 0.1;

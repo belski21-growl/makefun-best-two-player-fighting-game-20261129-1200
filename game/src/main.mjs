@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { FIGHTERS, byId } from './data.mjs';
 import { buildArena } from './arena3d.mjs';
-import { buildFighter, applyPose, flashFighter, disposeFighter } from './fighter3d.mjs';
+import { buildFighter, applyPose, flashFighter, disposeFighter, stage } from './fighter3d.mjs';
 import { FX3D } from './effects3d.mjs';
 import { Input } from './input.mjs';
 import { UI } from './ui.mjs';
@@ -134,9 +134,10 @@ function snapshotPortraits() {
   pscene.add(pfill);
   const pcam = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
   // 3/4 front view: the model's face points +x, so the camera must sit
-  // toward +x or the portrait shows the back of the head.
-  pcam.position.set(2.5, 1.5, 2.7);
-  pcam.lookAt(0, 1.28, 0);
+  // toward +x or the portrait shows the back of the head. Pulled back
+  // slightly (r3) so Thor's raised hammer head fits inside the frame.
+  pcam.position.set(2.7, 1.5, 3.4);
+  pcam.lookAt(0, 1.15, 0);
   const map = {};
   for (const def of FIGHTERS) {
     const view = buildFighter(def);
@@ -217,6 +218,7 @@ function perfCheck(rawDtSec) {
 // once per rendered frame.
 const STEP = 1000 / 60;
 let simAcc = 0;
+let fxFrozen = false; // debug hook: freeze particles/flash/rings for staged shots
 if (renderer) renderer.setAnimationLoop((loopT) => {
   const rawDt = lastLoopT ? Math.max(0, (loopT - lastLoopT) / 1000) : 0.016;
   lastLoopT = loopT;
@@ -246,7 +248,10 @@ if (renderer) renderer.setAnimationLoop((loopT) => {
   }
   // M5: input edges survive a rendered frame that hitstop swallowed
   // whole — they are only cleared once a simulation step consumed them.
-  fx.update(dtMs);
+  // fxFrozen: staged screenshots freeze particles/flash/rings so the
+  // impact burst stays concentrated at the contact point instead of
+  // dispersing over the ~500 ms headless frame that follows the spawn.
+  if (!fxFrozen) fx.update(dtMs);
   arena.update(dtMs, now);
 
   const [src1, src2] = ensureViews();
@@ -342,6 +347,11 @@ window.__MW = {
   toMenu() { game.toMenu(); return true; },
   timeScale(v) { timeScale = v; return true; },
   zoom(v) { camZoom = v; return true; },
+  // r3 staging hooks: 3/4 face yaw (radians, 0 = gameplay default) and
+  // particle freeze for impact-frame screenshots. Cosmetic only — no
+  // combat state, positions, damage or timing is touched.
+  yaw(v) { stage.yaw = v; return true; },
+  fxFreeze(v) { fxFrozen = !!v; return true; },
   frame: 0, // rendered-frame counter (combo bursts sync to frame boundaries)
   fighters: () => FIGHTERS.map((f) => f.id),
 };

@@ -235,8 +235,15 @@ export class Game {
     // Concentrated impact flash at the point of contact.
     fx.impactFlash(wx(foe.x), wy(foe.y - 110), u.color);
     fx.speedLinesAt(wx(foe.x), wy(foe.y - 110), u.color);
-    if (dist < 620) this.applyHit(f, foe, u.atk, true);
-    else this.ui.floatText(foe.x, foe.y - 220, 'DODGED!', '#9fd8ff');
+    if (dist < 620) {
+      this.applyHit(f, foe, u.atk, true);
+      // r3 cinematic impact hit-stop: extends the attack's own 220 ms
+      // hitstop to ~700 ms at the exact impact moment, using the same
+      // verified hitstop mechanism the main loop already consumes.
+      // Cinematic only — no damage, frame data or hitstop mechanics change.
+      G.hitstop = 700;
+      this.ui.flash('#ffffff', 0.55);
+    } else this.ui.floatText(foe.x, foe.y - 220, 'DODGED!', '#9fd8ff');
     fx.addShake(16);
     SFX.explosion();
   }
