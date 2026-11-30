@@ -5,19 +5,107 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MYTHIC WARS: LEGENDS COLLIDE</title>
 <link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
 </head>
 <body>
 <div id="stage">
-  <canvas id="game" width="1280" height="720"></canvas>
+  <div id="gl"></div>
+
+  <!-- In-fight HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-side left">
+      <img id="p1-port" class="portrait" alt="P1 portrait">
+      <div class="bars">
+        <div class="bar hp"><div id="p1-ghost" class="ghost"></div><div id="p1-hp" class="fill"></div></div>
+        <div class="name-row"><span id="p1-name"></span><span id="p1-pips" class="pips"><i></i><i></i></span></div>
+        <div class="bar en"><div id="p1-en" class="fill"></div></div>
+        <div id="p1-ult" class="ult-ready">ULTIMATE READY — press O</div>
+      </div>
+    </div>
+    <div id="timer-wrap"><div id="timer">60</div><div id="round-label">ROUND 1</div></div>
+    <div class="hud-side right">
+      <div class="bars">
+        <div class="bar hp"><div id="p2-ghost" class="ghost"></div><div id="p2-hp" class="fill"></div></div>
+        <div class="name-row"><span id="p2-pips" class="pips"><i></i><i></i></span><span id="p2-name"></span></div>
+        <div class="bar en"><div id="p2-en" class="fill"></div></div>
+        <div id="p2-ult" class="ult-ready">ULTIMATE READY — press Enter</div>
+      </div>
+      <img id="p2-port" class="portrait" alt="P2 portrait">
+    </div>
+    <div id="combo" class="hidden"><div class="combo-n">2 HIT</div><div class="combo-sub">COMBO</div></div>
+    <div id="combo-break" class="hidden">COMBO BREAK</div>
+  </div>
+  <div id="announce" class="hidden"><div id="announce-text"></div><div id="announce-sub"></div></div>
+  <div id="float-layer"></div>
+  <div id="flash"></div>
+
+  <!-- Main menu -->
+  <div id="screen-menu" class="screen">
+    <h1 class="title">MYTHIC WARS</h1>
+    <h2 class="subtitle">LEGENDS COLLIDE</h2>
+    <p class="tagline">Legends collide. Only one will rise.</p>
+    <div class="menu-list">
+      <button class="menu-item sel">▶ PLAY</button>
+      <button class="menu-item">HOW TO PLAY</button>
+      <button class="menu-item">SOUND: ON</button>
+    </div>
+    <div id="howto" class="hidden">
+      <h3>HOW TO PLAY</h3>
+      <p>PLAYER 1 — A/D move, W jump, S crouch, J light, K heavy,<br>
+      L special (20 energy), U block, I dash, O ultimate (100 energy).</p>
+      <p>PLAYER 2 (local 2P) — Arrow keys move/jump/crouch,<br>
+      “,” light, “.” heavy, “/” special, “'” block,<br>
+      Right Shift dash, Enter ultimate.</p>
+      <p>Chain light into heavy into special for combos.<br>
+      Block to stop damage — a blocked hit only chips you.<br>
+      Win 2 rounds to take the match. Timer: 60 seconds.</p>
+    </div>
+    <p class="foot">Four mythologies. One arena. Best of three rounds.</p>
+    <p class="foot dim">P1: A/D move · W jump · J/K/L attack · U block · I dash · O ultimate</p>
+    <p class="foot dim">2P local: Arrows + , . / · ' block · Shift dash · Enter ultimate</p>
+  </div>
+
+  <!-- Mode select -->
+  <div id="screen-mode" class="screen hidden">
+    <h2 class="screen-title">CHOOSE MODE</h2>
+    <div class="mode-row">
+      <button class="mode-card sel"><span class="mode-name">1P vs AI</span><span class="mode-desc">Fight the arena champion. The AI approaches, blocks, and unleashes its ultimate when charged.</span></button>
+      <button class="mode-card"><span class="mode-name">2P LOCAL</span><span class="mode-desc">Two players, one keyboard. P1: A/D/W/S + J/K/L/U/I/O · P2: Arrows + , . /</span></button>
+    </div>
+    <p class="foot dim">A/D or ←/→ to choose · J or Enter to confirm · Esc for menu</p>
+  </div>
+
+  <!-- Character select -->
+  <div id="screen-select" class="screen hidden">
+    <h2 id="select-title" class="screen-title small">PLAYER 1 — CHOOSE YOUR LEGEND</h2>
+    <div id="select-cards"></div>
+    <div id="select-ult" class="select-ult"></div>
+    <div id="select-desc" class="select-desc"></div>
+    <div id="select-tag" class="select-tag"></div>
+    <button id="lock-in">LOCK IN</button>
+    <p id="select-hint" class="foot dim"></p>
+  </div>
+
+  <!-- Results -->
+  <div id="screen-results" class="screen hidden">
+    <h2 id="res-title" class="res-title">VICTORY!</h2>
+    <img id="res-winner" class="res-portrait" alt="Winner portrait">
+    <div id="res-score" class="res-line"></div>
+    <div id="res-combo" class="res-line"></div>
+    <div id="res-damage" class="res-line"></div>
+    <div id="res-sub" class="res-line dim"></div>
+    <div class="res-row">
+      <button class="res-btn sel">REMATCH</button>
+      <button class="res-btn">CHANGE FIGHTERS</button>
+      <button class="res-btn">MAIN MENU</button>
+    </div>
+    <p class="foot dim">A/D or ←/→ to choose · J or Enter to confirm</p>
+  </div>
+
   <div id="hint">P1: A/D move · W jump · S crouch · J light · K heavy · L special · U block · I dash · O ultimate &nbsp;|&nbsp; M: mute</div>
 </div>
-<script src="src/input.js"></script>
-<script src="src/fighters.js"></script>
-<script src="src/ai.js"></script>
-<script src="src/arena.js"></script>
-<script src="src/effects.js"></script>
-<script src="src/hud.js"></script>
-<script src="src/audio.js"></script>
-<script src="src/game.js"></script>
+<script type="module" src="./src/main.mjs"></script>
 </body>
 </html>

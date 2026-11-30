@@ -22,8 +22,9 @@ python3 -m http.server 8080 --directory game
 # open http://localhost:8080
 ```
 
-No build step, no network, no libraries — pure Canvas 2D + procedural
-WebAudio sound effects. All art is drawn from code.
+No build step, no network — Three.js r187 (vendored under `game/vendor/`)
+renders the fight in WebGL, with procedural 3D fighters, a 3D Eternal
+Arena, and procedural WebAudio sound effects. All art is built from code.
 
 ## Controls
 
@@ -55,15 +56,17 @@ Blocking stops damage except a small chip. Win 2 rounds to take the match.
 
 ## Structure
 
-- `game/index.html` — page shell
-- `game/src/input.js` — keyboard state + P1/P2 maps
-- `game/src/fighters.js` — roster data + procedural fighter drawing
-- `game/src/ai.js` — fair AI opponent (approach / attack / block / retreat)
-- `game/src/arena.js` — The Eternal Arena backdrop
-- `game/src/effects.js` — hit sparks, lightning, shockwaves, screen shake
-- `game/src/hud.js` — health / energy / timer / combo HUD
-- `game/src/audio.js` — procedural WebAudio SFX + ambient music
-- `game/src/game.js` — main loop, combat engine, screens, rounds, results
+- `game/index.html` — page shell + import map (`three` → vendored build)
+- `game/src/main.mjs` — renderer / camera / lights / loop / 3D portraits
+- `game/src/data.mjs` — roster data, attack numbers, pose state machine
+- `game/src/fighter3d.mjs` — procedural articulated 3D fighters + weapons
+- `game/src/arena3d.mjs` — The Eternal Arena (pillars, moon, embers, fog)
+- `game/src/effects3d.mjs` — hit sparks, lightning, shockwaves, screen shake
+- `game/src/game.mjs` — main loop, combat engine, screens, rounds, results
+- `game/src/ui.mjs` — DOM HUD (health / energy / timer / combo) + screens
+- `game/src/input.mjs` — keyboard state + P1/P2 maps
+- `game/src/ai.mjs` — fair AI opponent (approach / attack / block / retreat)
+- `game/src/audio.mjs` — procedural WebAudio SFX + ambient music
 - `main.ts` — hand-in program (copies `game/` + `screenshots/`, writes `dossier.json`)
 
 Screenshots in `screenshots/` are real renders of the game in a browser.
