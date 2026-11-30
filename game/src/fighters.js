@@ -323,14 +323,18 @@
     ctx.clearRect(0, 0, size, size);
     var cx = size / 2, cy = size / 2 + size * 0.06, r = size * 0.30;
     var g = ctx.createRadialGradient(cx, cy, 4, cx, cy, size * 0.62);
-    g.addColorStop(0, C.armor); g.addColorStop(0.7, C.armorDark); g.addColorStop(1, '#0a0a12');
+    var bgMid = def.id === 'anubis' ? '#3a2a55' : C.armorDark;
+    g.addColorStop(0, C.armor); g.addColorStop(0.7, bgMid); g.addColorStop(1, '#0a0a12');
     ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
     ctx.fillStyle = C.skin;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff';
+    // two eyes read better at small sizes; Anubis eyes glow green
+    ctx.fillStyle = def.id === 'anubis' ? C.glow : '#fff';
     ctx.beginPath(); ctx.arc(cx + r * 0.4, cy - r * 0.15, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - r * 0.4, cy - r * 0.15, r * 0.14, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#111';
     ctx.beginPath(); ctx.arc(cx + r * 0.45, cy - r * 0.15, r * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - r * 0.35, cy - r * 0.15, r * 0.07, 0, Math.PI * 2); ctx.fill();
     if (def.id === 'gatotkaca') {
       ctx.fillStyle = C.armor;
       ctx.beginPath(); ctx.moveTo(cx - r * 0.8, cy - r * 0.5); ctx.lineTo(cx, cy - r * 1.5); ctx.lineTo(cx + r * 0.8, cy - r * 0.5); ctx.closePath(); ctx.fill();
