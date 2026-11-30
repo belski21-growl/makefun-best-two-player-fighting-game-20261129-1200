@@ -138,7 +138,8 @@ export function poseFor(state, stateT, stateDur, now, id) {
     case 'hit':
       // r3: harder recoil so a landed hit (esp. the ult impact frame)
       // reads as being thrown back, not just standing. Pose only.
-      p.lean = -0.5; p.armF = -0.9; p.armB = -1.2; p.legF = -0.4; p.legB = 0.5; p.head = -0.4;
+      // r4/Hermes: still not unmistakable at shot distance — lean harder.
+      p.lean = -0.6; p.armF = -0.9; p.armB = -1.2; p.legF = -0.4; p.legB = 0.5; p.head = -0.4;
       break;
     case 'ko':
       p.crouch = 1; p.hipY = 96; p.lean = 1.35; p.legF = 0.15; p.legB = 0.1;
@@ -150,10 +151,17 @@ export function poseFor(state, stateT, stateDur, now, id) {
       p.hipY = -8 + wv * 3; p.legF = 0.15; p.legB = -0.15; p.lean = -0.1;
       break;
     }
-    case 'ultimate': { // anticipation: both arms rise, body coils, then slams
+    case 'ultimate': { // anticipation: arms rise, body coils — then the
+      // strike slams the front arm FORWARD onto the foe at the hit moment
+      // (prog ~0.55, when resolveUltimateHit lands). r4/Hermes: the r3
+      // pose kept the claw up by the caster's own shoulder at impact, so
+      // no contact was ever visible — this was a setup frame, not an
+      // impact frame. Pose angles only — no frame data changes.
       const u = Math.sin(prog * Math.PI);
-      p.armF = -2.2 * u + 0.3; p.armB = -2.2 * u - 0.2; p.elbF = 0.3; p.elbB = 0.3;
-      p.lean = -0.3 * u; p.legF = 0.5; p.legB = -0.5; p.hipY = -10 * u;
+      const strike = Math.exp(-Math.pow((prog - 0.55) / 0.12, 2));
+      p.armF = -2.2 * u + 0.3 + 3.2 * strike; p.armB = -2.2 * u - 0.2;
+      p.elbF = 0.3; p.elbB = 0.3;
+      p.lean = -0.3 * u + 0.15 * strike; p.legF = 0.5; p.legB = -0.5; p.hipY = -10 * u;
       break;
     }
     default:

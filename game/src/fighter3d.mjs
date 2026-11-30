@@ -12,8 +12,10 @@ import { poseFor } from './data.mjs';
 // Staging yaw (radians): rotates BOTH fighters toward the camera so their
 // faces read 3/4 instead of pure profile. 0 = gameplay default (fighters
 // square off along the x-axis); screenshot staging sets ~0.55 via __MW.yaw().
-// applyPose maps it per facing so each face turns toward +z (the camera).
-export const stage = { yaw: 0 };
+// yawMinus (r4, via __MW.yaw2) is an EXTRA turn for facing -1 fighters
+// only — e.g. Wukong in the ult shot, whose face must clear Anubis's
+// silhouette. null = same yaw as the +1 side (r3 behaviour).
+export const stage = { yaw: 0, yawMinus: null };
 
 function std(color, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.25, ...opts });
@@ -81,10 +83,13 @@ export function buildFighter(def) {
   const hips = new THREE.Group();
   hips.position.y = 1.02;
   body.add(hips);
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.30, 0.36), armorDark);
+  // r4: rounded pelvis + belt band instead of flat boxes.
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.25, 0.30, 14), armorDark);
+  pelvis.scale.set(1, 1, 0.68);
   pelvis.castShadow = true;
   hips.add(pelvis);
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.10, 0.40), cloth);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.10, 14), cloth);
+  belt.scale.set(1, 1, 0.68);
   belt.position.y = 0.12;
   hips.add(belt);
   const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.05), glow);
@@ -98,19 +103,24 @@ export function buildFighter(def) {
   const torso = new THREE.Group();
   torso.position.y = 0.18;
   hips.add(torso);
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.27, 0.62, 12), armor);
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.27, 0.62, 18), armor);
   chest.position.y = 0.34;
   chest.castShadow = true;
   torso.add(chest);
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.42, 0.42), armor);
+  // r4: rounded breastplate shell instead of a flat box slab — the boxy
+  // read in the cover/ult shots came from the box plate's flat faces.
+  const plate = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 12), armor);
   plate.position.y = 0.42;
+  plate.scale.set(1.15, 0.75, 0.85);
   plate.castShadow = true;
   torso.add(plate);
   // layered trim band + second plate edge: armor reads as plates, not a box
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.07, 0.44), armorMat(C.cloth));
+  // r4: trim/waist are rounded bands now, not boxes.
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.04, 8, 24), armorMat(C.cloth));
+  trim.rotation.x = Math.PI / 2;
   trim.position.y = 0.60;
   torso.add(trim);
-  const plateLow = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.16, 0.40), armorDark);
+  const plateLow = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.27, 0.16, 14), armorDark);
   plateLow.position.y = 0.16;
   plateLow.castShadow = true;
   torso.add(plateLow);
@@ -150,8 +160,21 @@ export function buildFighter(def) {
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
   const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   for (const s of [-1, 1]) {
+    // r4: dark eye socket behind each eye so the eyes read as set INTO a
+    // face, not isolated white balls stuck on a sphere. Skipped for
+    // Anubis (his eyes are glowing sockets already). Eyes slightly
+    // smaller (0.055 -> 0.048) for the same reason.
+    if (def.id !== 'anubis') {
+      const socket = new THREE.Mesh(
+        new THREE.SphereGeometry(0.068, 10, 8),
+        std(0x4a2410, { roughness: 0.85, metalness: 0 }),
+      );
+      socket.position.set(0.165, 0.14, s * 0.075);
+      socket.scale.set(0.45, 1, 1.1);
+      headG.add(socket);
+    }
     const eye = new THREE.Mesh(
-      new THREE.SphereGeometry(0.055, 10, 8),
+      new THREE.SphereGeometry(0.048, 10, 8),
       def.id === 'anubis'
         ? new THREE.MeshBasicMaterial({ color: C.glow })
         : scleraMat,
@@ -159,7 +182,7 @@ export function buildFighter(def) {
     eye.position.set(0.175, 0.14, s * 0.075);
     headG.add(eye);
     if (def.id !== 'anubis') {
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), pupilMat);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), pupilMat);
       pupil.position.set(0.215, 0.14, s * 0.075);
       headG.add(pupil);
     }
@@ -315,13 +338,18 @@ export function buildFighter(def) {
     hand.position.y = -0.40;
     elbow.add(hand);
     // gloved hand: palm block + four curled fingers + thumb (no ball fists)
+    // r4: fingers longer/thicker + a knuckle bump per finger so the fist
+    // reads as a hand at contact-sheet size, not a flat-ended capsule.
     const gloveMat = def.id === 'anubis' ? armorDark : (front ? armor : armorDark);
     const palm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.13, 0.17), gloveMat);
     palm.castShadow = true;
     hand.add(palm);
     for (let i = 0; i < 4; i++) {
-      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.032, 0.032), gloveMat);
-      finger.position.set(0.10, -0.045 + i * 0.032, -0.064 + i * 0.043);
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), gloveMat);
+      knuckle.position.set(0.075, -0.045 + i * 0.032, -0.064 + i * 0.043);
+      hand.add(knuckle);
+      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.04, 0.04), gloveMat);
+      finger.position.set(0.115, -0.045 + i * 0.032, -0.064 + i * 0.043);
       finger.rotation.z = -0.5;
       hand.add(finger);
     }
@@ -389,22 +417,25 @@ export function buildFighter(def) {
     armF.hand.add(weapon);
   } else if (def.weapon === 'hammer') {
     weapon = new THREE.Group();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), std(0x8a6b3d, { roughness: 0.8 }));
-    handle.position.y = -0.22;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.62, 8), std(0xa8873f, { roughness: 0.8 }));
+    handle.position.y = -0.26;
     handle.castShadow = true;
     weapon.add(handle);
     // H3/r3: oversized hammer head + bright storm band — readable in
     // silhouette. Head raised (was -0.68, hung below the portrait frame)
     // and swung forward (rotation.z 0.55) so it clears the torso and
     // reads as a hammer in the 144px select portrait, not a grey fragment.
-    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.30), std(0xd8dce6, { roughness: 0.25, metalness: 0.9 }));
-    headBox.position.y = -0.52;
+    // r4/Hermes: the head was a tall slab PARALLEL to the handle — a
+    // diagonal grey fragment at 144 px. A hammer reads as a T: the head's
+    // long axis must be PERPENDICULAR to the handle.
+    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.32, 0.32), std(0xd8dce6, { roughness: 0.25, metalness: 0.9 }));
+    headBox.position.y = -0.60;
     headBox.castShadow = true;
     weapon.add(headBox);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.10, 0.32), glow);
-    band.position.y = -0.52;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.10, 0.34), glow);
+    band.position.y = -0.60;
     weapon.add(band);
-    weapon.rotation.z = 1.15;
+    weapon.rotation.z = 1.25;
     armF.hand.add(weapon);
   } else if (def.weapon === 'claws') {
     weapon = new THREE.Group();
@@ -425,9 +456,10 @@ export function buildFighter(def) {
     }
     armB.hand.add(chain);
   } else {
-    // Gatotkaca: crackling golden fist
+    // Gatotkaca: crackling golden fist (r4: smaller orb so the fist, not
+    // the glow ball, is what reads at the contact point).
     weapon = new THREE.Group();
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), glow);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.10, 12, 10), glow);
     weapon.add(orb);
     armF.hand.add(weapon);
   }
@@ -469,12 +501,22 @@ export function applyPose(view, f, now, dtMs = 16) {
   backLeg.knee.rotation.z = -pose.kneeB;
 
   view.torso.rotation.z = -pose.lean;
-  view.headG.rotation.z = -pose.head * 0.8;
+  // r4 staging overrides (shot scripts only; gameplay never sets them):
+  // headLeanOverride replaces the pose's head lean (e.g. Thor's recoil
+  // head tilt in the cover shot), headYawOverride turns the face toward
+  // the camera. Both default to the pose values / 0.
+  const headLean = (f.headLeanOverride !== undefined && f.headLeanOverride !== null)
+    ? f.headLeanOverride : pose.head;
+  view.headG.rotation.z = -headLean * 0.8;
+  view.headG.rotation.y = f.headYawOverride || 0;
   view.hips.position.y = 1.02 - pose.hipY / 100;
   view.group.position.set((f.x - 640) / 100, (600 - f.y) / 100, 0);
   // Staging yaw: both faces turn toward the camera (+z). Facing +1 turns
   // by -yaw, facing -1 by +yaw off PI — same 3/4 read on both sides.
-  view.group.rotation.y = f.facing > 0 ? -stage.yaw : Math.PI + stage.yaw;
+  // r4: facing -1 may use stage.yawMinus (extra turn, e.g. Wukong's face
+  // clearing Anubis in the ult shot); null = same yaw as the +1 side.
+  const yawEff = f.facing > 0 ? stage.yaw : (stage.yawMinus ?? stage.yaw);
+  view.group.rotation.y = f.facing > 0 ? -yawEff : Math.PI + yawEff;
 
   // ground shadow stays on the floor and shrinks while airborne
   const air = Math.max(0, (600 - f.y) / 100);

@@ -65,6 +65,20 @@ function floorTexture() {
     g.lineTo(512 + Math.cos(a) * 330, 300 + Math.sin(a) * 54);
     g.stroke();
   }
+  // r4: second, larger rune circle in the foreground band so the lower
+  // frame of the cover shot is engraved ground, not empty floor.
+  g.strokeStyle = 'rgba(212,175,55,0.55)'; g.lineWidth = 4;
+  g.beginPath(); g.ellipse(512, 440, 330, 30, 0, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(140,200,255,0.4)'; g.lineWidth = 2;
+  g.beginPath(); g.ellipse(512, 440, 250, 22, 0, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(212,175,55,0.5)'; g.lineWidth = 3;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const rx = 512 + Math.cos(a) * 290, ry = 440 + Math.sin(a) * 26;
+    g.beginPath();
+    g.moveTo(rx - 6, ry + 5); g.lineTo(rx, ry - 6); g.lineTo(rx + 6, ry + 5);
+    g.stroke();
+  }
   // vignette: dark edges so the floor fades into the arena gloom
   const vg = g.createRadialGradient(512, 256, 180, 512, 256, 620);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
@@ -128,6 +142,66 @@ export function buildArena(scene) {
   shafts.receiveShadow = true;
   scene.add(shafts);
   scene.add(caps);
+
+  // ---- r4: THE ETERNAL GATE — one iconic centerpiece ----
+  // A colossal stone ring monument standing behind the combat area,
+  // centred on the arena: dark carved stone, a glowing gold rune ring,
+  // and a faint violet portal disc inside. It is the one memorable
+  // silhouette in wide shots; it never enters the fight lane (z -6.5)
+  // and its glow is dim enough not to fight the fighters for attention.
+  const gateStone = new THREE.MeshStandardMaterial({ color: 0x2e2438, roughness: 0.9 });
+  const gateRing = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.5, 12, 40), gateStone);
+  gateRing.position.set(0, 3.7, -6.5);
+  gateRing.castShadow = true;
+  gateRing.receiveShadow = true;
+  scene.add(gateRing);
+  const gateRune = new THREE.Mesh(
+    new THREE.TorusGeometry(2.55, 0.09, 8, 48),
+    new THREE.MeshBasicMaterial({ color: 0xd4af37, fog: false }),
+  );
+  gateRune.position.set(0, 3.7, -6.35);
+  scene.add(gateRune);
+  const gateDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(2.5, 40),
+    new THREE.MeshBasicMaterial({ color: 0x3a1a5e, transparent: true, opacity: 0.45, fog: false }),
+  );
+  gateDisc.position.set(0, 3.7, -6.6);
+  scene.add(gateDisc);
+  // gate plinth + flanking stones anchoring it to the back steps
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.7, 1.4), gateStone);
+  plinth.position.set(0, 0.35, -6.5);
+  plinth.receiveShadow = true;
+  scene.add(plinth);
+  for (const s of [-1, 1]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 1.1), gateStone);
+    foot.position.set(s * 3.4, 0.7, -6.5);
+    foot.castShadow = true;
+    scene.add(foot);
+    const brazier = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.2, 0.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0x1a1a26, roughness: 0.6, metalness: 0.6 }),
+    );
+    brazier.position.set(s * 3.4, 1.65, -6.5);
+    scene.add(brazier);
+    const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: radialSpriteTexture('rgba(255,190,80,0.9)', 'rgba(255,110,30,0.25)'),
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    flame.scale.set(0.9, 1.2, 1);
+    flame.position.set(s * 3.4, 2.25, -6.5);
+    scene.add(flame);
+  }
+  // carved back-wall panels between the pillars (wall detail, same stone)
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x241c30, roughness: 0.95 });
+  const panelTrim = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.4, metalness: 0.7 });
+  for (const x of [-3.6, -0.9, 1.8, 4.4]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.2, 0.25), panelMat);
+    panel.position.set(x, 1.9, -4.7);
+    scene.add(panel);
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.28), panelTrim);
+    trimTop.position.set(x, 3.5, -4.7);
+    scene.add(trimTop);
+  }
 
   // ---- scattered debris + broken pillar chunks + foreground rocks ----
   // The lower ~40% of the frame is floor: it must not read as empty.

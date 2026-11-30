@@ -98,6 +98,10 @@ function ensureViews() {
   return [src1, src2];
 }
 game.hooks.flash = (side) => { if (side === 1 && viewP1) flashFighter(viewP1); if (side === 2 && viewP2) flashFighter(viewP2); };
+// r4: in-game ult-hit freeze (see game.mjs resolveUltimateHit). Armed only
+// by the shot script via __MW.freezeOnUltHit — never in live play.
+let autoFreezeUlt = false;
+game.hooks.onUltHit = () => { if (autoFreezeUlt) { fxFrozen = true; timeScale = 0; } };
 
 // ---- 3D portrait snapshots (real models, rendered once at boot) ----
 // m7: portrait rendering is best-effort — a failure returns {} and the
@@ -136,8 +140,10 @@ function snapshotPortraits() {
   // 3/4 front view: the model's face points +x, so the camera must sit
   // toward +x or the portrait shows the back of the head. Pulled back
   // slightly (r3) so Thor's raised hammer head fits inside the frame.
-  pcam.position.set(2.7, 1.5, 3.4);
-  pcam.lookAt(0, 1.15, 0);
+  // r4: a touch closer (3.2) + lookAt up (1.2) so faces read bigger at
+  // 144 px; the hammer still fits (verified in shot 2).
+  pcam.position.set(2.7, 1.5, 3.2);
+  pcam.lookAt(0, 1.2, 0);
   const map = {};
   for (const def of FIGHTERS) {
     const view = buildFighter(def);
@@ -325,6 +331,9 @@ window.__MW = {
       const ix = wx(f.x + (f === game.G.p1 ? 90 : -90)), iy = (600 - (f.y - 130)) / 100;
       fx.hitSpark(ix, iy, 0, f.def.colors.energy, true);
       fx.impactFlash(ix, iy, f.def.colors.energy);
+      // r4: sharp radial starburst exactly at the fist-to-chest contact
+      // point — the soft glow alone read as light, not a collision.
+      fx.sparkBurst(ix, iy, f.def.colors.energy);
       fx.ring(wx(f.x), 0.06, 0, f.def.colors.energy, 1.8, 900);
     }
     return true;
@@ -345,12 +354,56 @@ window.__MW = {
   },
   toSelect() { game.G.screen = 'select'; game.G.selectStep = 0; game.G.selectP1 = 0; game.G.selectP2 = 1; return true; },
   toMenu() { game.toMenu(); return true; },
+  // r4: re-show the genuine last damage number at the frozen impact
+  // frame (it fired at the hit via floatText and faded in 950 ms of wall
+  // time; the value comes from the game state, never typed in). Floated
+  // up-left of the burst with a heavy outline — v3 put it INSIDE the
+  // white-hot burst core, where white-on-white was invisible (probe:
+  // the element existed at (659,330) but could not be seen).
+  showDmg() {
+    const h = game.G.lastHit;
+    if (h) {
+      ui.floatText(h.x - 40, h.y - 180, String(h.dmg), '#ffffff');
+      const els = document.querySelectorAll('.float-text');
+      const el = els[els.length - 1];
+      if (el) {
+        el.style.fontSize = '46px';
+        el.style.textShadow = '3px 3px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 0 0 14px #000';
+        // Staged still only: hold the number fully opaque AND cancel its
+        // 950 ms removal — a headless screenshot takes ~5 s (probe), so
+        // the element was always gone by capture time (v3/v4/v5). Live
+        // floats are untouched: only this staged span is held.
+        el.style.animation = 'none';
+        el.style.opacity = '1';
+        if (el._rmTimer) clearTimeout(el._rmTimer);
+      }
+    }
+    return !!h;
+  },
   timeScale(v) { timeScale = v; return true; },
   zoom(v) { camZoom = v; return true; },
   // r3 staging hooks: 3/4 face yaw (radians, 0 = gameplay default) and
   // particle freeze for impact-frame screenshots. Cosmetic only — no
   // combat state, positions, damage or timing is touched.
   yaw(v) { stage.yaw = v; return true; },
+  // r4: extra yaw for the facing -1 fighter only (Wukong's face clearing
+  // Anubis in the ult shot) + per-fighter head overrides for staged
+  // shots (Thor's recoil head tilt in the cover shot). Staging only.
+  yaw2(v) { stage.yawMinus = v; return true; },
+  // r4: arm the in-game freeze that fires inside resolveUltimateHit, the
+  // moment the ult lands. Without this the freeze lands a headless frame
+  // late and both fighters are already back to idle (r3 setup frame).
+  freezeOnUltHit(v) { autoFreezeUlt = !!v; return true; },
+  headLean(side, v) {
+    const f = side === 1 ? game.G.p1 : game.G.p2;
+    if (f) f.headLeanOverride = v;
+    return true;
+  },
+  headYaw(side, v) {
+    const f = side === 1 ? game.G.p1 : game.G.p2;
+    if (f) f.headYawOverride = v;
+    return true;
+  },
   fxFreeze(v) { fxFrozen = !!v; return true; },
   frame: 0, // rendered-frame counter (combo bursts sync to frame boundaries)
   fighters: () => FIGHTERS.map((f) => f.id),

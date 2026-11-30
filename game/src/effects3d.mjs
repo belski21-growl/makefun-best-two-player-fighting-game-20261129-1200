@@ -93,7 +93,7 @@ export class FX3D {
     this._color = new THREE.Color();
     // H2 speed lines: short radial streaks from the impact point (pooled)
     this.speedLines = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const geoL = new THREE.BufferGeometry();
       geoL.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * 3), 3));
       const line = new THREE.Line(geoL, new THREE.LineBasicMaterial({
@@ -102,7 +102,7 @@ export class FX3D {
       line.visible = false;
       line.frustumCulled = false;
       scene.add(line);
-      this.speedLines.push({ line, t: 0, dur: 200 });
+      this.speedLines.push({ line, t: 0, dur: 500 });
     }
     // impact flash sprites (pooled): a bright radial pop exactly at the
     // point of contact, so a hit reads as an explosion, not confetti
@@ -123,6 +123,61 @@ export class FX3D {
       s.visible = false;
       scene.add(s);
       this.flashes.push({ sprite: s, t: 0, dur: 260 });
+    }
+    // r4: SHARP radial spark burst (pooled sprites). The old impact read
+    // as a soft glow because everything at the contact point was a radial
+    // gradient; this texture is hard tapered spikes on fixed deterministic
+    // angles — a collision, not a light. Used by the cover staging hook
+    // (specialFx) and ult impacts; frozen by fxFreeze like the flashes.
+    const bc = document.createElement('canvas'); bc.width = bc.height = 256;
+    const bg = bc.getContext('2d');
+    bg.translate(128, 128);
+    const spikes = 14;
+    for (let i = 0; i < spikes; i++) {
+      const a = (i / spikes) * Math.PI * 2 + (i % 2 ? 0.11 : -0.07);
+      const len = i % 3 === 0 ? 122 : (i % 3 === 1 ? 96 : 78);
+      const w = i % 3 === 0 ? 7 : 5;
+      bg.save();
+      bg.rotate(a);
+      const grad = bg.createLinearGradient(0, 0, len, 0);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.45, 'rgba(255,240,180,0.95)');
+      grad.addColorStop(1, 'rgba(255,220,120,0)');
+      bg.fillStyle = grad;
+      bg.beginPath();
+      bg.moveTo(6, -w); bg.lineTo(len, 0); bg.lineTo(6, w); bg.closePath();
+      bg.fill();
+      bg.restore();
+    }
+    const core = bg.createRadialGradient(0, 0, 1, 0, 0, 34);
+    core.addColorStop(0, 'rgba(255,255,255,1)');
+    core.addColorStop(0.5, 'rgba(255,240,190,0.85)');
+    core.addColorStop(1, 'rgba(255,220,120,0)');
+    bg.fillStyle = core;
+    bg.beginPath(); bg.arc(0, 0, 34, 0, Math.PI * 2); bg.fill();
+    this._burstTex = new THREE.CanvasTexture(bc);
+    this.bursts = [];
+    for (let i = 0; i < 3; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this._burstTex, color: 0xffffff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      s.visible = false;
+      scene.add(s);
+      this.bursts.push({ sprite: s, t: 0, dur: 900, base: 2.1 });
+    }
+    // r4: AIRBORNE shockwave rings (pooled, vertical — facing the camera).
+    // Hermes r3: the flat ground ring reads as a floor decal, not a
+    // shockwave at a contact point. These stand upright AT the impact.
+    this.ringsAir = [];
+    for (let i = 0; i < 3; i++) {
+      const ringA = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.62, 40),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      ringA.visible = false;
+      scene.add(ringA);
+      this.ringsAir.push({ mesh: ringA, t: 0, dur: 900, maxR: 2.2 });
     }
   }
 
@@ -165,11 +220,13 @@ export class FX3D {
     }
   }
   // H2: radial speed lines bursting out of the impact point.
+  // r4: 12 lines (was 8), longer reach, 500 ms life so the streaks read
+  // in a still as well as in motion.
   speedLinesAt(x, y, colorHex) {
     for (let i = 0; i < this.speedLines.length; i++) {
       const s = this.speedLines[i];
-      const a = (i / this.speedLines.length) * Math.PI * 2 + Math.random() * 0.5;
-      const r0 = 0.25, r1 = 0.9 + Math.random() * 0.7;
+      const a = (i / this.speedLines.length) * Math.PI * 2 + (i % 2 ? 0.26 : -0.13);
+      const r0 = 0.25, r1 = 1.1 + (i % 3) * 0.35;
       const arr = s.line.geometry.attributes.position.array;
       arr[0] = x + Math.cos(a) * r0; arr[1] = y + Math.sin(a) * r0; arr[2] = 0.6;
       arr[3] = x + Math.cos(a) * r1; arr[4] = y + Math.sin(a) * r1; arr[5] = 0.6;
@@ -177,6 +234,17 @@ export class FX3D {
       s.line.material.color.set(colorHex);
       s.t = s.dur; s.line.visible = true;
     }
+  }
+  // r4: sharp starburst sprite at the exact impact point (see constructor).
+  sparkBurst(x, y, colorHex, scale = 2.1) {
+    const slot = this.bursts.find((b) => b.t <= 0) || this.bursts[0];
+    slot.sprite.position.set(x, y, 0.65);
+    slot.sprite.material.color.set(colorHex);
+    slot.sprite.scale.set(scale, scale, 1);
+    slot.sprite.material.opacity = 1;
+    slot.sprite.visible = true;
+    slot.base = scale;
+    slot.t = slot.dur;
   }
   hitSpark(x, y, z, colorHex, big = false, dir = 1) {
     // Long lives on purpose: at low frame rates a 300 ms burst can die
@@ -202,6 +270,15 @@ export class FX3D {
   ring(x, y, z, colorHex, maxR = 2, dur = 450) {
     const slot = this.rings.find((r) => r.t <= 0) || this.rings[0];
     slot.mesh.position.set(x, y, z);
+    slot.mesh.material.color.set(colorHex);
+    slot.t = dur; slot.dur = dur; slot.maxR = maxR;
+    slot.mesh.visible = true;
+  }
+  // r4: vertical shockwave ring centred on (x, y) — an airborne ring AT
+  // the contact point, not a floor decal.
+  ringAir(x, y, colorHex, maxR = 2.2, dur = 900) {
+    const slot = this.ringsAir.find((r) => r.t <= 0) || this.ringsAir[0];
+    slot.mesh.position.set(x, y, 0.6);
     slot.mesh.material.color.set(colorHex);
     slot.t = dur; slot.dur = dur; slot.maxR = maxR;
     slot.mesh.visible = true;
@@ -279,6 +356,14 @@ export class FX3D {
       r.mesh.scale.set(s, s, 1);
       r.mesh.material.opacity = 0.9 * (1 - prog * 0.7);
     }
+    for (const r of this.ringsAir) {
+      if (r.t <= 0) { r.mesh.visible = false; continue; }
+      r.t -= dtMs;
+      const prog = 1 - Math.max(0, r.t) / r.dur;
+      const s = 0.2 + prog * r.maxR;
+      r.mesh.scale.set(s, s, 1);
+      r.mesh.material.opacity = 0.95 * (1 - prog * 0.75);
+    }
     for (const b of this.bolts) {
       if (b.t <= 0) { b.line.visible = false; continue; }
       b.t -= dtMs;
@@ -296,6 +381,14 @@ export class FX3D {
       const s = 2.4 * (1 - prog * 0.45);
       f.sprite.scale.set(s, s, 1);
       f.sprite.material.opacity = Math.max(0, 1 - prog);
+    }
+    for (const b of this.bursts) {
+      if (b.t <= 0) { b.sprite.visible = false; continue; }
+      b.t -= dtMs;
+      const prog = 1 - Math.max(0, b.t) / b.dur;
+      const s = (b.base || 2.1) * (1 + prog * 0.35);
+      b.sprite.scale.set(s, s, 1);
+      b.sprite.material.opacity = Math.max(0, 1 - prog * 0.8);
     }
     this.shakeMag = Math.max(0, this.shakeMag - dtMs * 0.03);
     if (this.warnRing.visible) {

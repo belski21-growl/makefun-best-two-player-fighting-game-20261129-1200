@@ -54,9 +54,9 @@ export class Game {
     };
   }
 
-  announce(text, sub, dur, color) {
+  announce(text, sub, dur, color, ult) {
     const G = this.G;
-    G.announce = { text, sub: sub || '', color: color || '#ffd94a' };
+    G.announce = { text, sub: sub || '', color: color || '#ffd94a', ult: !!ult };
     G.announceT = 0; G.announceDur = dur || 1100;
   }
 
@@ -201,7 +201,7 @@ export class Game {
     };
     G.slowmo = 1000;
     SFX.ultimate();
-    this.announce(f.def.ultimate, f.def.name + ' UNLEASHES THE ULTIMATE', 1800, f.def.colors.energy);
+    this.announce(f.def.ultimate, f.def.name + ' UNLEASHES THE ULTIMATE', 1800, f.def.colors.energy, true);
   }
 
   resolveUltimateHit(u) {
@@ -235,6 +235,10 @@ export class Game {
     // Concentrated impact flash at the point of contact.
     fx.impactFlash(wx(foe.x), wy(foe.y - 110), u.color);
     fx.speedLinesAt(wx(foe.x), wy(foe.y - 110), u.color);
+    // r4/Hermes: airborne shockwave ring centred ON the contact point —
+    // the flat ground ring alone read as a floor decal.
+    fx.ringAir(wx(foe.x), wy(foe.y - 110), u.color, 2.2, 900);
+    fx.sparkBurst(wx(foe.x), wy(foe.y - 110), u.color);
     if (dist < 620) {
       this.applyHit(f, foe, u.atk, true);
       // r3 cinematic impact hit-stop: extends the attack's own 220 ms
@@ -246,6 +250,13 @@ export class Game {
     } else this.ui.floatText(foe.x, foe.y - 220, 'DODGED!', '#9fd8ff');
     fx.addShake(16);
     SFX.explosion();
+    // r4: if the shot script armed the in-game freeze, freeze NOW, inside
+    // the resolving step — a freeze requested from outside lands a whole
+    // headless frame (~500-1000 ms of sim) late, by which time both
+    // fighters have already left the strike/hit poses (r3's setup frame).
+    // The 700 ms hitstop already blocks further updates this frame, so
+    // the poses stay exactly at the impact moment. Staging only.
+    this.hooks.onUltHit?.();
   }
 
   // Cancel a fighter's ultimate sequence (interrupted mid-cast). The
@@ -312,6 +323,11 @@ export class Game {
       G.hitstop = a.hs;
       this.registerCombo(att, true, vic);
       this.ui.floatText(hx, hy - 30, String(dmg), '#ffffff');
+      // r4: record the last landed hit so a staged still can re-show the
+      // genuine damage number that fired at impact (it fades in 950 ms
+      // of wall time; headless capture lands after that). Values only —
+      // no mechanic change.
+      G.lastHit = { dmg, x: hx, y: hy - 30 };
       if (att.attackKind === 'special' && att.def.id === 'anubis') {
         vic.x += att.facing * -70; // soul chain drags the foe closer
       }

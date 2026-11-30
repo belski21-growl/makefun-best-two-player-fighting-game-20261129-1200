@@ -177,6 +177,9 @@ export class UI {
       const scale = at < 0.15 ? 0.6 + (at / 0.15) * 0.5 : 1.1 - Math.min(0.1, (at - 0.15) * 0.2);
       const alpha = at > 0.8 ? 1 - (at - 0.8) / 0.2 : 1;
       this.el.announce.classList.remove('hidden');
+      // r4: ultimate titles sit high (clear of both fighters' heads —
+      // m7: the r3 title cut straight through their head silhouettes).
+      this.el.announce.classList.toggle('ult', !!g.announce.ult);
       this.el.announce.style.opacity = String(Math.max(0, alpha));
       this.el.announce.style.transform = `translate(-50%,-50%) scale(${scale})`;
       this.el.announceText.textContent = g.announce.text;
@@ -201,7 +204,9 @@ export class UI {
     s.style.top = (py / 720 * 100) + '%';
     s.style.color = color || '#fff';
     this.el.floatLayer.appendChild(s);
-    setTimeout(() => s.remove(), 950);
+    // Stash the removal timer so a staged still can hold the number:
+    // a headless screenshot takes ~5 s, far past the 950 ms lifetime.
+    s._rmTimer = setTimeout(() => s.remove(), 950);
   }
 
   flash(color, alpha) {
